@@ -1,0 +1,2345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FleetTrack — Face Attendance</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700;800&family=Mulish:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f5f3ee;--ink:#131210;--surface:#fff;--border:#e2ddd6;
+  --accent:#e85d04;--accent2:#1d3557;--muted:#8a8070;
+  --success:#2d6a4f;--danger:#c0392b;--purple:#7b2d8b;
+  --radius:12px;--shadow:0 2px 16px rgba(19,18,16,.08);
+}
+body{font-family:'Mulish',sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;position:relative}
+body::before{content:'';position:fixed;inset:0;background-image:radial-gradient(circle,rgba(19,18,16,.06) 1px,transparent 1px);background-size:24px 24px;pointer-events:none;z-index:-1}
+.page{position:relative;z-index:2}
+.hidden{display:none!important}
+
+/* NAV */
+nav{display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:56px;background:var(--ink);position:sticky;top:0;z-index:200}
+.logo{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.4rem;color:#fff;display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+.logo-dot{width:9px;height:9px;background:var(--accent);border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.5);opacity:.6}}
+.nav-right{display:flex;align-items:center;gap:6px}
+.lang-btns{display:flex;gap:3px}
+.lang-btn{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:4px 9px;color:rgba(255,255,255,.7);font-family:'Mulish',sans-serif;font-size:.73rem;font-weight:700;cursor:pointer;transition:all .2s}
+.lang-btn.active,.lang-btn:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+.nav-btn{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);border-radius:6px;padding:5px 13px;color:rgba(255,255,255,.8);font-family:'Mulish',sans-serif;font-size:.76rem;font-weight:600;cursor:pointer;transition:all .2s}
+.nav-btn:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* API status banner */
+#apiBanner{display:none;position:fixed;top:56px;left:0;right:0;z-index:999;background:#c0392b;color:#fff;padding:10px 20px;font-size:.83rem;font-weight:700;text-align:center}
+
+/* LANDING */
+#landingPage{min-height:calc(100vh - 56px);display:flex;align-items:center;justify-content:center;padding:40px 20px}
+.land-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:44px 40px;max-width:480px;width:100%;box-shadow:var(--shadow);text-align:center}
+.land-card h1{font-family:'Barlow Condensed',sans-serif;font-size:2rem;font-weight:800;margin-bottom:8px}
+.land-card .land-sub{color:var(--muted);font-size:.86rem;margin-bottom:32px;line-height:1.6}
+.mode-btns{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px}
+.mode-btn{padding:22px 14px;border-radius:14px;border:2px solid var(--border);background:var(--bg);cursor:pointer;transition:all .22s;text-align:center}
+.mode-btn:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.1)}
+.mode-btn .mb-icon{font-size:2rem;display:block;margin-bottom:10px}
+.mode-btn .mb-title{font-family:'Barlow Condensed',sans-serif;font-size:1.15rem;font-weight:800;display:block;margin-bottom:4px}
+.mode-btn .mb-sub{font-size:.72rem;color:var(--muted);display:block;line-height:1.4}
+.mode-btn.mode-in{border-color:var(--accent)}.mode-btn.mode-in:hover{background:rgba(232,93,4,.06)}.mode-btn.mode-in .mb-title{color:var(--accent)}
+.mode-btn.mode-out{border-color:var(--purple)}.mode-btn.mode-out:hover{background:rgba(123,45,139,.06)}.mode-btn.mode-out .mb-title{color:var(--purple)}
+
+/* FACE SCAN PAGE */
+#facePage{min-height:calc(100vh - 56px);display:flex;align-items:center;justify-content:center;padding:24px 20px}
+.face-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:30px;max-width:440px;width:100%;box-shadow:var(--shadow);text-align:center}
+.face-card h2{font-family:'Barlow Condensed',sans-serif;font-size:1.65rem;font-weight:800;margin-bottom:5px}
+.face-sub{color:var(--muted);font-size:.83rem;margin-bottom:20px}
+.cam-wrap{position:relative;width:100%;aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:#000;margin-bottom:18px}
+#camVideo{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cam-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.face-ring{width:170px;height:170px;border-radius:50%;border:3px solid var(--accent);box-shadow:0 0 0 2000px rgba(0,0,0,.35),0 0 30px rgba(232,93,4,.4);animation:ring-pulse 2s ease-in-out infinite}
+@keyframes ring-pulse{0%,100%{box-shadow:0 0 0 2000px rgba(0,0,0,.35),0 0 20px rgba(232,93,4,.3)}50%{box-shadow:0 0 0 2000px rgba(0,0,0,.35),0 0 40px rgba(232,93,4,.6)}}
+.cam-status{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;font-size:.74rem;font-weight:600;padding:5px 14px;border-radius:20px;white-space:nowrap}
+#camCanvas{display:none}
+
+.match-result{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:13px;margin:10px 0;text-align:left;display:none}
+.match-result.show{display:block}
+.match-result.matched{border-color:#2d6a4f;background:rgba(45,106,79,.06)}
+.match-result.no-match{border-color:var(--danger);background:rgba(192,57,43,.06)}
+.match-label{font-size:.69rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px}
+.matched .match-label{color:var(--success)}
+.no-match .match-label{color:var(--danger)}
+.match-name{font-family:'Barlow Condensed',sans-serif;font-size:1.25rem;font-weight:800}
+.match-id{font-size:.76rem;color:var(--muted);margin-top:2px}
+.loc-row{display:flex;align-items:center;gap:5px;font-size:.74rem;color:var(--muted);margin-top:5px}
+.match-detail-row{display:flex;align-items:center;gap:5px;font-size:.74rem;color:var(--muted);margin-top:3px}
+
+.route-field{margin:14px 0;text-align:left}
+.route-field label{display:block;font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.route-field input{width:100%;background:var(--bg);border:1.5px solid var(--border);border-radius:8px;padding:11px 14px;color:var(--ink);font-family:'Mulish',sans-serif;font-size:.9rem;font-weight:500;outline:none;transition:border-color .2s}
+.route-field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(232,93,4,.1)}
+.btn-scan{width:100%;margin-top:8px;padding:13px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-family:'Barlow Condensed',sans-serif;font-size:1.05rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:all .2s}
+.btn-scan:hover{background:#c94e00;transform:translateY(-1px);box-shadow:0 8px 24px rgba(232,93,4,.35)}
+.btn-scan:disabled{opacity:.55;cursor:not-allowed;transform:none;box-shadow:none}
+.btn-scan.btn-out{background:var(--purple)}.btn-scan.btn-out:hover{background:#601f72}
+.btn-back-sm{margin-top:9px;width:100%;padding:9px;background:transparent;border:1.5px solid var(--border);border-radius:8px;cursor:pointer;font-family:'Mulish',sans-serif;font-size:.82rem;font-weight:600;color:var(--muted);transition:all .2s}
+.btn-back-sm:hover{border-color:var(--accent2);color:var(--accent2)}
+
+/* SUCCESS PAGE */
+#successPage{min-height:calc(100vh - 56px);display:flex;align-items:center;justify-content:center;padding:30px 20px}
+.success-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:40px;max-width:420px;width:100%;box-shadow:var(--shadow);text-align:center}
+.success-icon{font-size:3rem;margin-bottom:14px;display:block}
+.success-card h2{font-family:'Barlow Condensed',sans-serif;font-size:1.75rem;font-weight:800;margin-bottom:6px}
+.success-card p{color:var(--muted);font-size:.86rem;margin-bottom:22px}
+.success-grid{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;text-align:left;margin-bottom:18px}
+.sg-row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:.82rem}
+.sg-row:last-child{border-bottom:none}
+.sg-row span:first-child{color:var(--muted);font-weight:500}
+.sg-row span:last-child{font-weight:700;text-align:right;max-width:55%;word-break:break-word}
+
+/* ADMIN LOGIN */
+#adminLoginPage{min-height:calc(100vh - 56px);display:flex;align-items:center;justify-content:center;padding:30px 20px}
+.admin-login-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:40px;max-width:390px;width:100%;box-shadow:var(--shadow)}
+.admin-login-card h2{font-family:'Barlow Condensed',sans-serif;font-size:1.75rem;font-weight:800;margin-bottom:6px}
+.admin-login-card p{color:var(--muted);font-size:.84rem;margin-bottom:26px}
+
+/* ADMIN DASHBOARD */
+#adminPage{padding:28px;max-width:1200px;margin:0 auto;min-height:calc(100vh - 56px)}
+.admin-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:24px;flex-wrap:wrap;gap:14px}
+.admin-top h2{font-family:'Barlow Condensed',sans-serif;font-size:2rem;font-weight:800}
+.admin-top p{color:var(--muted);font-size:.83rem;margin-top:4px}
+.admin-tabs{display:flex;gap:4px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:4px;margin-bottom:22px}
+.tab-btn{flex:1;padding:9px 16px;border:none;border-radius:7px;background:transparent;cursor:pointer;font-family:'Mulish',sans-serif;font-size:.82rem;font-weight:700;color:var(--muted);transition:all .2s}
+.tab-btn.active{background:var(--surface);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.admin-actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn-outline{padding:8px 15px;border-radius:8px;background:var(--surface);border:1.5px solid var(--border);font-family:'Mulish',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer;transition:all .2s;color:var(--ink)}
+.btn-outline:hover{border-color:var(--accent);color:var(--accent)}
+.btn-primary{padding:8px 15px;border-radius:8px;background:var(--accent);border:none;font-family:'Mulish',sans-serif;font-size:.78rem;font-weight:700;cursor:pointer;color:#fff;transition:all .2s}
+.btn-primary:hover{background:#c94e00}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:22px}
+.sc{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.sc .sn{font-family:'Barlow Condensed',sans-serif;font-size:2.1rem;font-weight:800}
+.sc .sl{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
+.sc.green .sn{color:var(--success)}.sc.red .sn{color:var(--danger)}.sc.purple .sn{color:var(--purple)}.sc.accent .sn{color:var(--accent)}
+.table-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.filter-bar{display:flex;gap:7px;padding:12px;border-bottom:1px solid var(--border);flex-wrap:wrap;align-items:center}
+.filter-bar input,.filter-bar select{padding:6px 10px;border-radius:7px;border:1.5px solid var(--border);font-family:'Mulish',sans-serif;font-size:.81rem;background:var(--surface);color:var(--ink);outline:none}
+.filter-bar input:focus,.filter-bar select:focus{border-color:var(--accent)}
+.rec-count{font-size:.74rem;color:var(--muted);font-weight:600;margin-left:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:.69rem;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);padding:9px 13px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;background:#fafaf8}
+td{padding:9px 13px;font-size:.82rem;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(232,93,4,.03)}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:20px;font-size:.69rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.chip-dot{width:5px;height:5px;border-radius:50%}
+.chip-present{background:rgba(45,106,79,.1);color:var(--success)}.chip-present .chip-dot{background:var(--success)}
+.chip-absent{background:rgba(192,57,43,.1);color:var(--danger)}.chip-absent .chip-dot{background:var(--danger)}
+.chip-pending{background:rgba(138,128,112,.1);color:var(--muted)}.chip-pending .chip-dot{background:var(--muted)}
+.no-data{text-align:center;color:var(--muted);padding:38px;font-size:.84rem}
+
+/* DRIVER MANAGEMENT */
+.driver-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:13px;margin-top:14px}
+.driver-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;box-shadow:var(--shadow);position:relative}
+.driver-avatar{width:50px;height:50px;border-radius:50%;object-fit:cover;background:var(--bg);border:2px solid var(--border);margin-bottom:9px}
+.driver-name{font-family:'Barlow Condensed',sans-serif;font-size:1.08rem;font-weight:800}
+.driver-id{font-size:.71rem;color:var(--muted);font-family:monospace;margin-top:2px}
+.driver-route{font-size:.74rem;color:var(--accent);font-weight:700;margin-top:5px}
+.driver-del{position:absolute;top:11px;right:11px;background:transparent;border:none;cursor:pointer;color:var(--muted);font-size:.88rem;padding:4px;border-radius:4px;transition:all .2s}
+.driver-del:hover{color:var(--danger);background:rgba(192,57,43,.1)}
+.add-driver-form{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);margin-bottom:18px}
+.add-driver-form h3{font-family:'Barlow Condensed',sans-serif;font-size:1.2rem;font-weight:800;margin-bottom:14px}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px}
+.field{margin-bottom:0}
+.field label{display:block;font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.field input,.field select{width:100%;background:var(--bg);border:1.5px solid var(--border);border-radius:7px;padding:8px 11px;color:var(--ink);font-family:'Mulish',sans-serif;font-size:.86rem;outline:none;transition:border-color .2s}
+.field input:focus,.field select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(232,93,4,.1)}
+.photo-preview{width:65px;height:65px;border-radius:50%;object-fit:cover;border:2px solid var(--border);background:var(--bg);display:block;margin-bottom:7px}
+.photo-upload-btn{display:inline-block;padding:6px 12px;background:var(--bg);border:1.5px solid var(--border);border-radius:6px;cursor:pointer;font-size:.77rem;font-weight:600;color:var(--muted);transition:all .2s}
+.photo-upload-btn:hover{border-color:var(--accent);color:var(--accent)}
+.field-full{margin-bottom:11px}
+.field-full label{display:block;font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.field-full input{width:100%;background:var(--bg);border:1.5px solid var(--border);border-radius:7px;padding:9px 11px;color:var(--ink);font-family:'Mulish',sans-serif;font-size:.86rem;outline:none;transition:border-color .2s}
+.field-full input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(232,93,4,.1)}
+.error-msg{background:rgba(192,57,43,.08);border:1px solid rgba(192,57,43,.2);border-radius:7px;padding:9px 13px;font-size:.81rem;color:var(--danger);font-weight:600;margin-bottom:13px;display:none}
+.error-msg.show{display:block}
+.btn-submit{width:100%;margin-top:11px;padding:12px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-family:'Barlow Condensed',sans-serif;font-size:1.02rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:all .2s}
+.btn-submit:hover{background:#c94e00;transform:translateY(-1px);box-shadow:0 6px 20px rgba(232,93,4,.3)}
+.btn-submit:disabled{opacity:.55;cursor:not-allowed;transform:none;box-shadow:none}
+.info-banner{background:rgba(29,53,87,.07);border:1px solid rgba(29,53,87,.18);border-radius:9px;padding:10px 14px;font-size:.78rem;color:var(--accent2);margin-bottom:14px;line-height:1.55;display:flex;gap:8px;align-items:flex-start}
+.info-banner span{font-size:1rem}
+
+/* DRIVER REFRESH QUIZ */
+.wellbeing-section{margin:16px 0;text-align:left}
+#driverQuizModal{display:none;position:fixed;inset:0;z-index:999;background:rgba(19,18,16,.82);align-items:center;justify-content:center;padding:16px}
+#driverQuizModal.show{display:flex}
+.quiz-card{background:var(--surface);border-radius:20px;padding:26px 22px;max-width:440px;width:100%;box-shadow:0 8px 40px rgba(0,0,0,.3);max-height:90vh;overflow-y:auto}
+.quiz-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.quiz-title{font-family:'Barlow Condensed',sans-serif;font-size:1.25rem;font-weight:800;color:var(--ink)}
+.quiz-counter{font-size:.72rem;font-weight:700;color:var(--muted);background:var(--bg);padding:3px 10px;border-radius:20px;border:1px solid var(--border)}
+.quiz-progress-wrap{background:var(--border);border-radius:10px;height:6px;margin-bottom:20px;overflow:hidden}
+.quiz-progress-bar{height:100%;background:var(--accent);border-radius:10px;transition:width .4s ease}
+.quiz-category{font-size:.65rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+.quiz-question{font-size:.95rem;font-weight:700;color:var(--ink);line-height:1.5;margin-bottom:16px}
+.quiz-options{display:flex;flex-direction:column;gap:8px}
+.quiz-opt{padding:11px 14px;border-radius:10px;border:1.5px solid var(--border);background:var(--bg);cursor:pointer;font-family:'Mulish',sans-serif;font-size:.82rem;font-weight:600;color:var(--ink);text-align:left;transition:all .18s;display:flex;align-items:center;gap:10px;line-height:1.4}
+.quiz-opt:hover{border-color:var(--accent);background:rgba(232,93,4,.05);transform:translateX(3px)}
+.quiz-opt.selected{border-color:var(--accent);background:rgba(232,93,4,.1);color:var(--accent)}
+.quiz-opt .qo-emoji{font-size:1.2rem;flex-shrink:0;width:26px;text-align:center}
+.quiz-nav{display:flex;gap:10px;margin-top:18px}
+.quiz-btn-next{flex:1;padding:12px;background:var(--accent);color:#fff;border:none;border-radius:9px;font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:700;letter-spacing:.05em;cursor:pointer;transition:all .2s}
+.quiz-btn-next:hover{background:#c94e00}
+.quiz-btn-next:disabled{opacity:.45;cursor:not-allowed}
+.quiz-skip{font-size:.72rem;color:var(--muted);background:none;border:none;cursor:pointer;padding:4px 8px;text-decoration:underline}
+.quiz-required-hint{font-size:.69rem;color:var(--danger);margin-top:6px;display:none}
+.quiz-required-hint.show{display:block}
+.quiz-complete-badge{text-align:center;padding:10px 0 4px}
+.quiz-complete-badge .qc-icon{font-size:2.5rem;display:block;margin-bottom:8px}
+.quiz-complete-badge p{font-size:.82rem;color:var(--muted);line-height:1.6}
+.wb-required-hint{font-size:.69rem;color:var(--danger);margin-top:5px;display:none}
+.wb-required-hint.show{display:block}
+
+/* TOAST */
+#toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:#fff;padding:10px 22px;border-radius:24px;font-size:.84rem;font-weight:600;z-index:9999;opacity:0;transition:all .3s;white-space:nowrap;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.err{background:var(--danger)}
+#toast.ok{background:var(--success)}
+
+/* Loading spinner */
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* FORM MODAL */
+#formModal{display:none;position:fixed;inset:0;z-index:5000;background:rgba(19,18,16,.55);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px}
+#formModal.open{display:flex}
+.form-modal-box{background:var(--surface);border-radius:16px;box-shadow:0 8px 40px rgba(19,18,16,.22);width:100%;max-width:560px;overflow:hidden;display:flex;flex-direction:column;max-height:90vh}
+.form-modal-header{padding:16px 20px 12px;border-bottom:1px solid var(--border)}
+.form-modal-header h3{font-family:'Barlow Condensed',sans-serif;font-size:1.25rem;font-weight:800;display:flex;align-items:center;gap:8px}
+.form-modal-header p{font-size:.78rem;color:var(--muted);margin-top:3px}
+.form-modal-iframe-wrap{flex:1;overflow:hidden;min-height:420px}
+.form-modal-iframe-wrap iframe{width:100%;height:100%;border:none;min-height:420px}
+.form-modal-footer{padding:12px 20px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fafaf8}
+.form-confirm-gate{padding:10px 20px;background:#fffbf5;border-top:1px solid var(--border);display:flex;align-items:center}
+.form-confirm-label{display:flex;align-items:center;gap:9px;cursor:pointer;font-size:.82rem;font-weight:600;color:var(--ink);user-select:none}
+.form-confirm-label input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);cursor:pointer;flex-shrink:0}
+.form-confirm-label input[type=checkbox]:disabled{cursor:not-allowed;opacity:.45}
+#formConfirmText.waiting{color:var(--muted);font-style:italic}
+.form-modal-hint{font-size:.75rem;color:var(--muted);display:flex;align-items:center;gap:6px}
+.form-modal-hint .hint-icon{font-size:.9rem}
+.btn-form-done{padding:10px 22px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;transition:all .2s;display:flex;align-items:center;gap:7px;opacity:.55;pointer-events:none}
+.btn-form-done.ready{opacity:1;pointer-events:auto}
+.btn-form-done.ready:hover{background:#c94e00;transform:translateY(-1px);box-shadow:0 6px 20px rgba(232,93,4,.3)}
+.form-submitted-badge{display:none;font-size:.75rem;font-weight:700;color:var(--success);background:rgba(45,106,79,.1);border:1px solid rgba(45,106,79,.25);border-radius:20px;padding:3px 10px}
+.form-submitted-badge.show{display:inline-block}
+
+@media(max-width:600px){
+  .mode-btns{grid-template-columns:1fr}
+  #adminPage{padding:14px}
+  .form-row{grid-template-columns:1fr}
+  .admin-top{flex-direction:column}
+  .land-card{padding:30px 22px}
+}
+
+/* ── Signature Modal ─────────────────────────────────────────── */
+#signatureModal{display:none;position:fixed;inset:0;z-index:6000;background:rgba(19,18,16,.6);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:20px}
+#signatureModal.open{display:flex}
+.sig-modal-box{background:var(--surface);border-radius:16px;box-shadow:0 8px 40px rgba(19,18,16,.25);width:100%;max-width:520px;overflow:hidden;display:flex;flex-direction:column}
+.sig-modal-header{padding:18px 22px 14px;border-bottom:1px solid var(--border)}
+.sig-modal-header h3{font-family:'Barlow Condensed',sans-serif;font-size:1.3rem;font-weight:800;display:flex;align-items:center;gap:8px;margin:0 0 3px}
+.sig-modal-header p{font-size:.8rem;color:var(--muted);margin:0}
+.sig-canvas-wrap{padding:18px 22px;display:flex;flex-direction:column;gap:10px}
+.sig-canvas-wrap label{font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+#signatureCanvas{width:100%;height:180px;border:2px dashed var(--border);border-radius:10px;background:#fafaf8;cursor:crosshair;touch-action:none;display:block}
+#signatureCanvas.has-sig{border-color:var(--accent);border-style:solid}
+.sig-canvas-actions{display:flex;gap:8px}
+.btn-sig-clear{padding:7px 16px;background:transparent;border:1px solid var(--border);border-radius:7px;font-family:'Barlow Condensed',sans-serif;font-size:.88rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;color:var(--muted);transition:all .2s}
+.btn-sig-clear:hover{border-color:var(--ink);color:var(--ink)}
+.sig-modal-footer{padding:14px 22px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fafaf8}
+.sig-hint{font-size:.78rem;color:var(--muted);display:flex;align-items:center;gap:5px}
+.btn-sig-confirm{padding:11px 26px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-family:'Barlow Condensed',sans-serif;font-size:1rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:all .2s;opacity:.5;pointer-events:none}
+.btn-sig-confirm.ready{opacity:1;pointer-events:auto}
+.btn-sig-confirm.ready:hover{background:#c94e00;transform:translateY(-1px);box-shadow:0 6px 20px rgba(232,93,4,.3)}
+</style>
+</head>
+<body>
+
+<!-- API Error banner -->
+<div id="apiBanner">
+  ⚠️ Cannot connect to FleetTrack backend. Make sure the server is running on
+  <strong id="apiUrlLabel"></strong>.
+  Run: <code style="background:rgba(255,255,255,.2);padding:2px 6px;border-radius:4px">npm install &amp;&amp; node server.js</code>
+  in the <code style="background:rgba(255,255,255,.2);padding:2px 6px;border-radius:4px">backend/</code> folder.
+</div>
+
+<!-- NAV -->
+<nav>
+  <div class="logo" onclick="goHome()">
+    <div class="logo-dot"></div>
+    <span>FleetTrack</span>
+  </div>
+  <div class="nav-right">
+    <div class="lang-btns">
+      <button class="lang-btn active" onclick="setLang('en')">EN</button>
+      <button class="lang-btn" onclick="setLang('hi')">हि</button>
+      <button class="lang-btn" onclick="setLang('kn')">ಕ</button>
+    </div>
+    <button class="nav-btn hidden" id="logoutBtn" onclick="adminLogout()">Logout</button>
+  </div>
+</nav>
+
+<!-- LANDING PAGE -->
+<div id="landingPage" class="page">
+  <div class="land-card">
+    <h1>Driver Attendance</h1>
+    <p class="land-sub">Scan your face to start or end your shift.</p>
+    <div class="mode-btns">
+      <button class="mode-btn mode-in" onclick="startFaceScan('in')">
+        <span class="mb-icon">🟢</span>
+        <span class="mb-title">Shift Start</span>
+        <span class="mb-sub">Scan face to start shift</span>
+      </button>
+      <button class="mode-btn mode-out" onclick="startFaceScan('out')">
+        <span class="mb-icon">🔴</span>
+        <span class="mb-title">Shift End</span>
+        <span class="mb-sub">Scan face to end shift</span>
+      </button>
+    </div>
+    <div style="padding-top:14px;border-top:1px solid var(--border)">
+      <button class="btn-back-sm" onclick="showPage('adminLoginPage')">🔐 Admin Access</button>
+    </div>
+  </div>
+</div>
+
+<!-- FACE SCAN PAGE -->
+<div id="facePage" class="page hidden">
+  <div class="face-card">
+    <h2 id="faceTitle">Face Scan</h2>
+    <p class="face-sub">Look into the camera. Keep your face inside the circle.</p>
+    <div class="cam-wrap">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <div class="cam-overlay">
+        <div class="face-ring"></div>
+      </div>
+      <div class="cam-status" id="camStatus">📷 Scanning...</div>
+      <canvas id="camCanvas"></canvas>
+    </div>
+
+    <div class="match-result" id="matchResult">
+      <div class="match-label" id="matchLabel"></div>
+      <div class="match-name" id="matchName"></div>
+      <div class="match-id" id="matchId"></div>
+      <div class="match-detail-row" id="matchDateTime">🕐 --</div>
+      <div class="loc-row" id="matchLoc">📍 --</div>
+    </div>
+
+    <div id="routeSection" class="hidden">
+      <div class="route-field">
+        <label>Vehicle Register Number *</label>
+        <input type="text" id="routeInput" placeholder="e.g. KA01AB1234" oninput="this.value=this.value.toUpperCase()">
+      </div>
+      <div class="route-field" style="margin-top:10px">
+        <label>Route Number</label>
+        <input type="text" id="routeNumberInput" placeholder="Auto-filled — edit if needed" oninput="this.value=this.value.toUpperCase()"
+          style="background:rgba(232,93,4,.04);border-color:var(--accent);color:var(--ink);font-weight:700;">
+        <div style="font-size:.68rem;color:var(--muted);margin-top:4px">✏️ Pre-filled from your profile — you can edit if needed</div>
+      </div>
+
+      <!-- DRIVER REFRESH QUIZ -->
+      <div class="wellbeing-section" id="wellbeingSection">
+        <div id="quizStatusRow" style="background:linear-gradient(135deg,rgba(232,93,4,.06),rgba(29,53,87,.05));border:1.5px solid rgba(232,93,4,.2);border-radius:12px;padding:13px 15px;display:flex;align-items:center;gap:12px">
+          <span style="font-size:1.6rem">🧠</span>
+          <div style="flex:1">
+            <div style="font-family:'Barlow Condensed',sans-serif;font-size:.95rem;font-weight:800;color:var(--ink)" id="quizStatusTitle">Pre-Shift Refresh Required</div>
+            <div style="font-size:.72rem;color:var(--muted);margin-top:2px" id="quizStatusSub">Answer 15 quick questions to proceed</div>
+          </div>
+          <button onclick="launchDriverQuiz()" id="quizLaunchBtn" style="background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 14px;font-family:'Barlow Condensed',sans-serif;font-size:.85rem;font-weight:700;cursor:pointer;white-space:nowrap">Start Quiz</button>
+        </div>
+      </div>
+
+      <!-- QUIZ MODAL OVERLAY -->
+      <div id="driverQuizModal">
+        <div class="quiz-card">
+          <div class="quiz-header">
+            <div class="quiz-title">🧠 Pre-Shift Check-In</div>
+            <div class="quiz-counter" id="quizCounter">1 / 15</div>
+          </div>
+          <div class="quiz-progress-wrap">
+            <div class="quiz-progress-bar" id="quizProgressBar" style="width:6.67%"></div>
+          </div>
+          <div id="quizBody"><!-- injected by JS --></div>
+          <div class="quiz-required-hint" id="quizHint">Please select an answer to continue.</div>
+          <div class="quiz-nav">
+            <button class="quiz-btn-next" id="quizNextBtn" onclick="quizNext()">Next →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-scan" id="scanBtn" onclick="captureAndMatch()">📷 Scan Face</button>
+    <button class="btn-scan btn-out hidden" id="confirmBtn" onclick="confirmAttendance()">✅ Confirm</button>
+    <button class="btn-back-sm" onclick="stopCamAndGoHome()">← Back</button>
+  </div>
+</div>
+
+<!-- SUCCESS PAGE -->
+<div id="successPage" class="page hidden">
+  <div class="success-card">
+    <span class="success-icon" id="successIcon">✅</span>
+    <h2 id="successTitle">Attendance Recorded!</h2>
+    <p id="successSub">Your attendance has been saved.</p>
+    <div class="success-grid" id="successGrid"></div>
+    <button class="btn-scan" onclick="goHome()">← Back to Home</button>
+  </div>
+</div>
+
+<!-- FORM MODAL (Microsoft Forms clock-in requirement) -->
+<div id="formModal">
+  <div class="form-modal-box">
+    <div class="form-modal-header">
+      <h3>📋 Complete This Form to Clock In</h3>
+      <p id="formModalSubtitle">You must fill and submit the form before your attendance is recorded.</p>
+    </div>
+    <div class="form-modal-iframe-wrap">
+      <iframe id="formIframe"
+        src="about:blank"
+        title="Clock-in Form"
+        allow="camera;microphone"
+        sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-top-navigation">
+      </iframe>
+    </div>
+    <!-- Mandatory confirmation gate -->
+    <div class="form-confirm-gate" id="formConfirmGate">
+      <label class="form-confirm-label" id="formConfirmLabel">
+        <input type="checkbox" id="formConfirmCheck" onchange="onFormConfirmChange()" disabled>
+        <span id="formConfirmText">I confirm I have filled and submitted the form above</span>
+      </label>
+    </div>
+    <div class="form-modal-footer">
+      <div class="form-modal-hint">
+        <span class="hint-icon" id="formHintIcon">⏳</span>
+        <span id="formHintText">Fill and submit the form above, then tick the box to continue.</span>
+        <span class="form-submitted-badge" id="formSubmittedBadge">✅ Submitted</span>
+      </div>
+      <button class="btn-form-done" id="formDoneBtn" onclick="formDoneContinue()">
+        ✅ DONE — CONTINUE
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- SIGNATURE MODAL (required after form, before attendance is saved) -->
+<div id="signatureModal">
+  <div class="sig-modal-box">
+    <div class="sig-modal-header">
+      <h3>✍️ Driver Signature Required</h3>
+      <p>Please sign below to confirm your attendance entry. This signature will be saved with your record.</p>
+    </div>
+    <div class="sig-canvas-wrap">
+      <label>Sign in the box below</label>
+      <canvas id="signatureCanvas" width="900" height="340"></canvas>
+      <div class="sig-canvas-actions">
+        <button class="btn-sig-clear" onclick="clearSignature()">🗑 Clear Signature</button>
+      </div>
+    </div>
+    <div class="sig-modal-footer">
+      <span class="sig-hint" id="sigHint">✏️ Draw your signature to continue.</span>
+      <button class="btn-sig-confirm" id="sigConfirmBtn" onclick="signatureConfirmed()">✅ Confirm &amp; Record Attendance</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADMIN LOGIN -->
+<div id="adminLoginPage" class="page hidden">
+  <div class="admin-login-card">
+    <h2>Admin Login</h2>
+    <p>Restricted to authorized administrators.</p>
+    <div class="error-msg" id="loginError">Invalid credentials.</div>
+    <div class="field-full" style="margin-bottom:11px">
+      <label>Admin Employee ID</label>
+      <input type="text" id="adminEmpId" placeholder="ADMIN-001" onkeydown="if(event.key==='Enter')doAdminLogin()">
+    </div>
+    <div class="field-full" style="margin-bottom:4px">
+      <label>Password</label>
+      <input type="password" id="adminPass" placeholder="Enter password" onkeydown="if(event.key==='Enter')doAdminLogin()">
+    </div>
+    <button class="btn-submit" onclick="doAdminLogin()">Login to Dashboard</button>
+    <button class="btn-back-sm" style="margin-top:7px" onclick="goHome()">← Back</button>
+  </div>
+</div>
+
+<!-- ADMIN DASHBOARD -->
+<div id="adminPage" class="page hidden">
+  <div class="admin-top">
+    <div>
+      <h2>Attendance Dashboard</h2>
+      <p>Logged in as: <strong id="adminWhoLabel"></strong></p>
+    </div>
+    <div class="admin-actions">
+      <button class="btn-outline" onclick="loadRecords()">↻ Refresh</button>
+      <button class="btn-outline" onclick="exportCSV()">↓ Export CSV</button>
+      <button class="btn-outline" onclick="clearTodayRecords()" style="color:var(--danger);border-color:var(--danger)">🗑 Clear Today</button>
+    </div>
+  </div>
+
+  <div class="admin-tabs">
+    <button class="tab-btn active" onclick="switchTab('attendance')">📋 Attendance</button>
+    <button class="tab-btn" onclick="switchTab('drivers')">👤 Manage Drivers</button>
+  </div>
+
+  <!-- ATTENDANCE TAB -->
+  <div id="attendanceTab">
+    <div class="stats-grid">
+      <div class="sc"><div class="sn" id="st0">0</div><div class="sl">Total</div></div>
+      <div class="sc accent"><div class="sn" id="st1">0</div><div class="sl">Today</div></div>
+      <div class="sc green"><div class="sn" id="st2">0</div><div class="sl">Present</div></div>
+      <div class="sc red" style="cursor:pointer" onclick="toggleAbsentPanel()" title="Click to see absent drivers">
+        <div class="sn" id="st3">0</div>
+        <div class="sl">Absent Today <span style="font-size:.65rem;opacity:.6">▼</span></div>
+      </div>
+      <div class="sc purple"><div class="sn" id="st4">0</div><div class="sl">Clocked Out</div></div>
+    </div>
+    <!-- ABSENT DRIVERS PANEL -->
+    <div id="absentPanel" style="display:none;background:var(--surface);border:1px solid rgba(192,57,43,.3);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:16px;overflow:hidden">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:rgba(192,57,43,.05);border-bottom:1px solid rgba(192,57,43,.15)">
+        <div>
+          <span style="font-family:'Barlow Condensed',sans-serif;font-size:1.05rem;font-weight:800;color:var(--danger)">🔴 Absent Drivers Today</span>
+          <span style="font-size:.74rem;color:var(--muted);margin-left:8px">Registered drivers who have not clocked in today</span>
+        </div>
+        <button onclick="toggleAbsentPanel()" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:1rem;padding:2px 8px">✕</button>
+      </div>
+      <div id="absentList" style="padding:14px 16px"></div>
+    </div>
+
+    <div class="table-card">
+      <div class="filter-bar">
+        <input type="date" id="filterDate" oninput="applyFilters()">
+        <input type="text" id="filterEmp" oninput="applyFilters()" placeholder="Filter by name / ID">
+        <select id="filterStatus" onchange="applyFilters()">
+          <option value="">All Statuses</option>
+          <option value="Present">Present</option>
+          <option value="Absent">Absent</option>
+        </select>
+        <button class="btn-outline" onclick="clearFilters()">Clear</button>
+        <span class="rec-count" id="recCount"></span>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr>
+            <th>Date</th><th>Name</th><th>Emp ID</th><th>Vehicle No.</th><th>Route</th>
+            <th>Shift Start</th><th>Shift End</th><th>Duration</th>
+            <th>Clock-In Location</th><th>Clock-Out Location</th><th>Form Proof</th><th>Signature</th><th>Status</th><th></th>
+          </tr></thead>
+          <tbody id="recordsBody"><tr><td colspan="14" class="no-data">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- DRIVER MANAGEMENT TAB -->
+  <div id="driverTab" style="display:none">
+    <div class="info-banner">
+      <span>ℹ️</span>
+      <span>Register each driver with their Employee ID, name, route and a clear face photo. The photo is required for face recognition to work.</span>
+    </div>
+    <div class="add-driver-form">
+      <h3>Add New Driver</h3>
+      <div style="margin-bottom:13px">
+        <img id="photoPreview" class="photo-preview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Ccircle cx='30' cy='22' r='12' fill='%23ccc'/%3E%3Cellipse cx='30' cy='50' rx='20' ry='12' fill='%23ccc'/%3E%3C/svg%3E" alt="">
+        <label class="photo-upload-btn">
+          📷 Upload Photo
+          <input type="file" id="photoInput" accept="image/*" style="display:none" onchange="previewPhoto(this)">
+        </label>
+        <div id="photoFaceStatus" style="font-size:.72rem;margin-top:6px;padding:5px 9px;border-radius:6px;display:none"></div>
+        <div style="font-size:.69rem;color:var(--muted);margin-top:4px">✅ Use a clear, front-facing, well-lit photo</div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label>Full Name *</label>
+          <input type="text" id="driverNameInput" placeholder="e.g. Rajan Kumar">
+        </div>
+        <div class="field">
+          <label>Employee ID *</label>
+          <input type="text" id="driverEmpIdInput" placeholder="EMP-001">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field">
+          <label>Default Route Number</label>
+          <input type="text" id="driverRouteInput" placeholder="e.g. 21B" oninput="this.value=this.value.toUpperCase()">
+        </div>
+        <div class="field">
+          <label>Phone (optional)</label>
+          <input type="tel" id="driverPhoneInput" placeholder="+91 XXXXX XXXXX">
+        </div>
+      </div>
+      <button class="btn-primary" style="margin-top:4px" onclick="addDriver()">+ Add Driver</button>
+    </div>
+
+    <h3 style="font-family:'Barlow Condensed',sans-serif;font-size:1.2rem;font-weight:800;margin-bottom:11px">
+      Registered Drivers — <span id="driverCount">0</span>
+    </h3>
+    <div class="driver-grid" id="driverGrid"></div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  CONFIG — change API_BASE to match your server URL
+// ══════════════════════════════════════════════════════════════
+const API_BASE = window.location.origin.includes('localhost') || window.location.origin.includes('127.0.0.1')
+  ? 'http://localhost:3001/api'
+  : window.location.origin + '/api';  // same-origin when deployed
+
+document.getElementById('apiUrlLabel').textContent = API_BASE;
+
+// ══════════════════════════════════════════════════════════════
+//  API HELPERS
+// ══════════════════════════════════════════════════════════════
+let apiOk = false;
+
+async function apiGet(path) {
+  const res = await fetch(API_BASE + path);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+async function apiPost(path, body) {
+  const res = await fetch(API_BASE + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) { const e = await res.json().catch(()=>({})); throw Object.assign(new Error(e.error||'Request failed'), e); }
+  return res.json();
+}
+async function apiPatch(path, body) {
+  const res = await fetch(API_BASE + path, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+async function apiDelete(path) {
+  const res = await fetch(API_BASE + path, { method: 'DELETE' });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function checkApi() {
+  try {
+    await apiGet('/health');
+    apiOk = true;
+    document.getElementById('apiBanner').style.display = 'none';
+  } catch(e) {
+    apiOk = false;
+    document.getElementById('apiBanner').style.display = 'block';
+    console.warn('API unreachable:', e.message);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  DRIVER CACHE  (in-memory, refreshed from DB each time)
+// ══════════════════════════════════════════════════════════════
+let driversCache = [];
+
+async function fetchDrivers() {
+  try {
+    driversCache = await apiGet('/drivers');
+    return driversCache;
+  } catch(e) {
+    console.error('fetchDrivers:', e);
+    return driversCache; // return stale cache if offline
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  PAGE NAVIGATION
+// ══════════════════════════════════════════════════════════════
+const PAGES = ['landingPage','facePage','successPage','adminLoginPage','adminPage'];
+function showPage(id) {
+  PAGES.forEach(p => document.getElementById(p).classList.toggle('hidden', p !== id));
+  document.getElementById('logoutBtn').classList.toggle('hidden', id !== 'adminPage');
+  if (id === 'adminPage') { loadRecords(); renderDrivers(); }
+}
+function goHome() { stopCam(); showPage('landingPage'); }
+
+// ══════════════════════════════════════════════════════════════
+//  ADMIN AUTH
+// ══════════════════════════════════════════════════════════════
+const ADMIN_CREDS = [{ id:'ADMIN-001', pass:'admin123' }];
+let adminLoggedIn = false;
+
+function doAdminLogin() {
+  const id   = document.getElementById('adminEmpId').value.trim();
+  const pass = document.getElementById('adminPass').value;
+  const err  = document.getElementById('loginError');
+  const ok   = ADMIN_CREDS.find(c => c.id === id && c.pass === pass);
+  if (!ok) { err.classList.add('show'); return; }
+  err.classList.remove('show');
+  adminLoggedIn = true;
+  document.getElementById('adminWhoLabel').textContent = id;
+  showPage('adminPage');
+}
+function adminLogout() { adminLoggedIn = false; goHome(); }
+
+// ══════════════════════════════════════════════════════════════
+//  CAMERA
+// ══════════════════════════════════════════════════════════════
+let camStream    = null;
+let scanMode     = 'in';
+let matchedDriver = null;
+let currentLocation      = null;
+let currentLocationLabel = null;
+
+function startFaceScan(mode) {
+  scanMode = mode;
+  matchedDriver = null;
+  document.getElementById('matchResult').className = 'match-result';
+  document.getElementById('matchResult').style.display = 'none';
+  document.getElementById('scanBtn').classList.remove('hidden');
+  document.getElementById('confirmBtn').classList.add('hidden');
+  document.getElementById('routeSection').classList.add('hidden');
+  document.getElementById('routeInput').value = '';
+  document.getElementById('routeNumberInput').value = '';
+  const _ft = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
+  document.getElementById('faceTitle').textContent = mode === 'in' ? _ft.shiftStartScan : _ft.shiftEndScan;
+  showPage('facePage');
+  startCam();
+  getLocation();
+  // Pre-warm face models
+  setTimeout(() => { if (typeof faceapi !== 'undefined') loadFaceModels(() => {}); }, 600);
+  // Refresh driver cache from DB
+  fetchDrivers();
+}
+
+function startCam() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    document.getElementById('camStatus').textContent = '⚠️ Camera not supported. Use HTTPS in Chrome/Safari.';
+    return;
+  }
+  const constraints = { video: { facingMode: { ideal: 'user' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false };
+  navigator.mediaDevices.getUserMedia(constraints)
+    .then(stream => attachStream(stream))
+    .catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+      .then(stream => attachStream(stream))
+      .catch(e2 => {
+        document.getElementById('camStatus').textContent = '⚠️ ' + e2.message + ' — Allow camera & use HTTPS.';
+      }));
+}
+function attachStream(stream) {
+  camStream = stream;
+  const vid = document.getElementById('camVideo');
+  vid.srcObject = stream;
+  vid.play().catch(() => {});
+  document.getElementById('camStatus').textContent = '📷 Scanning...';
+}
+function stopCam() {
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+}
+function stopCamAndGoHome() { stopCam(); resetWbAnswers(); goHome(); }
+
+function getLocation() {
+  currentLocation = null; currentLocationLabel = null;
+  if (!navigator.geolocation) return;
+  const locEl = document.getElementById('matchLoc');
+  if (locEl) locEl.textContent = '📍 Getting location...';
+  navigator.geolocation.getCurrentPosition(pos => {
+    const lat = pos.coords.latitude.toFixed(5);
+    const lng = pos.coords.longitude.toFixed(5);
+    currentLocation = { lat, lng };
+    currentLocationLabel = `${lat}, ${lng}`;
+    if (locEl) locEl.textContent = '📍 Fetching address...';
+    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=16&addressdetails=1`, {
+      headers: { 'Accept-Language': 'en' }
+    }).then(r => r.json()).then(data => {
+      if (data?.address) {
+        const a = data.address;
+        const parts = [];
+        const local = a.neighbourhood||a.suburb||a.quarter||a.village||a.road||'';
+        const city  = a.city||a.town||a.county||'';
+        const state = a.state||'';
+        if (local) parts.push(local);
+        if (city && city !== local) parts.push(city);
+        if (state && parts.length < 2) parts.push(state);
+        currentLocationLabel = parts.join(', ') || data.display_name.split(',').slice(0,3).join(',');
+        if (locEl) locEl.textContent = '📍 ' + currentLocationLabel;
+      }
+    }).catch(() => { if (locEl) locEl.textContent = '📍 ' + currentLocationLabel; });
+  }, () => { if (locEl) locEl.textContent = '📍 Location unavailable'; }, { timeout: 10000, enableHighAccuracy: true });
+}
+
+// ══════════════════════════════════════════════════════════════
+//  FACE-API.JS
+// ══════════════════════════════════════════════════════════════
+let faceModelsLoaded  = false;
+let faceModelsLoading = false;
+const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model';
+
+// ── Face recognition config ────────────────────────────────────────────────
+// SSD MobileNet is more robust than TinyFaceDetector for:
+//   • caps / hats       • glasses / sunglasses
+//   • beards / masks    • partial occlusion
+// THRESHOLD: 0.42 = strict but forgiving of appearance changes
+//   Lower  = more strict (fewer false positives, more false negatives)
+//   Higher = more lenient (may confuse similar faces)
+const FACE_THRESHOLD = 0.46;
+
+function loadFaceModels(onDone) {
+  if (faceModelsLoaded) { onDone(true); return; }
+  if (faceModelsLoading) {
+    const tid = setInterval(() => { if (faceModelsLoaded) { clearInterval(tid); onDone(true); } }, 200);
+    return;
+  }
+  faceModelsLoading = true;
+  document.getElementById('camStatus').textContent = '⏳ Loading AI models (first time only)...';
+  // Load SSD MobileNet (full model) — handles beard/glasses/cap far better
+  Promise.all([
+    faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
+    faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+    faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+  ]).then(() => {
+    faceModelsLoaded = true; faceModelsLoading = false;
+    document.getElementById('camStatus').textContent = '📷 Scanning...';
+    onDone(true);
+  }).catch(e => {
+    faceModelsLoading = false;
+    document.getElementById('camStatus').textContent = '⚠️ Model load failed: ' + e.message;
+    onDone(false);
+  });
+}
+
+function getDescriptorFromImg(src) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      // SSD MobileNet with low score threshold — detects faces even with accessories
+      faceapi.detectSingleFace(img, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.3 }))
+        .withFaceLandmarks().withFaceDescriptor()
+        .then(det => resolve(det ? det.descriptor : null))
+        .catch(() => resolve(null));
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+async function captureAndMatch() {
+  const drivers = driversCache.filter(d => d.photo);
+  if (!drivers.length) {
+    toast('No drivers with photos registered. Ask admin to add drivers first.', 'err');
+    return;
+  }
+
+  const scanBtn = document.getElementById('scanBtn');
+  scanBtn.disabled = true;
+  document.getElementById('camStatus').textContent = '⏳ Loading AI models...';
+
+  loadFaceModels(async ok => {
+    if (!ok) { scanBtn.disabled = false; return; }
+
+    document.getElementById('camStatus').textContent = '🔍 Detecting your face...';
+
+    const video  = document.getElementById('camVideo');
+    const canvas = document.getElementById('camCanvas');
+    canvas.width  = video.videoWidth  || 640;
+    canvas.height = video.videoHeight || 480;
+    const ctx = canvas.getContext('2d');
+    ctx.save(); ctx.scale(-1, 1); ctx.drawImage(video, -canvas.width, 0, canvas.width, canvas.height); ctx.restore();
+    const frameDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+
+    const liveDesc = await getDescriptorFromImg(frameDataUrl);
+    if (!liveDesc) {
+      document.getElementById('camStatus').textContent = '❌ No face detected. Look at the camera.';
+      scanBtn.disabled = false;
+      showMatchResult(null, 0);
+      return;
+    }
+
+    document.getElementById('camStatus').textContent = `🔍 Matching against ${drivers.length} driver(s)...`;
+
+    const results = await Promise.all(drivers.map(async d => ({
+      driver: d,
+      descriptor: await getDescriptorFromImg(d.photo)
+    })));
+
+    let best = null, bestDist = 999;
+    results.forEach(r => {
+      if (!r.descriptor) return;
+      const dist = faceapi.euclideanDistance(liveDesc, r.descriptor);
+      if (dist < bestDist) { bestDist = dist; best = r.driver; }
+    });
+
+    scanBtn.disabled = false;
+    const simPercent = Math.max(0, Math.round((1 - bestDist) * 100));
+    showMatchResult(best && bestDist < FACE_THRESHOLD ? best : null, simPercent / 100);
+  });
+}
+
+function showMatchResult(driver, sim) {
+  const res = document.getElementById('matchResult');
+  res.style.display = 'block';
+  const now     = new Date();
+  const dateStr = getISTDateLabel(now);
+  const timeStr = getISTTime12hr(now);
+
+  if (driver) {
+    matchedDriver = driver;
+    res.className = 'match-result matched show';
+    document.getElementById('matchLabel').textContent   = `✅ Face Matched! (${Math.round(sim*100)}%)`;
+    document.getElementById('matchName').textContent    = driver.name;
+    document.getElementById('matchId').textContent      = `🪪 ${driver.empId}${driver.phone ? '  📱 '+driver.phone : ''}`;
+    document.getElementById('matchDateTime').textContent = `🕐 ${dateStr}  ${timeStr}`;
+    document.getElementById('matchLoc').textContent     = '📍 ' + (currentLocationLabel || 'Getting location...');
+    document.getElementById('camStatus').textContent    = '✅ ' + driver.name;
+
+    if (scanMode === 'in') {
+      document.getElementById('routeSection').classList.remove('hidden');
+      document.getElementById('routeInput').value = '';         // driver types vehicle number
+      document.getElementById('routeNumberInput').value = driver.defaultRoute || '—'; // auto from backend
+      if (matchedDriver) buildDriverQuiz(matchedDriver.empId); // build 15 driver-unique questions
+    }
+    document.getElementById('scanBtn').classList.add('hidden');
+    const cb = document.getElementById('confirmBtn');
+    cb.className = 'btn-scan' + (scanMode === 'out' ? ' btn-out' : '');
+    cb.classList.remove('hidden');
+  } else {
+    matchedDriver = null;
+    res.className = 'match-result no-match show';
+    document.getElementById('matchLabel').textContent   = '❌ Face not recognized';
+    document.getElementById('matchName').textContent    = 'Unknown Face';
+    document.getElementById('matchId').textContent      = `Similarity: ${Math.round(sim*100)}%`;
+    document.getElementById('matchDateTime').textContent = '';
+    document.getElementById('matchLoc').textContent     = 'Try again or contact admin';
+    document.getElementById('camStatus').textContent    = '❌ Not recognized';
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ATTENDANCE CONFIRM  (now split — see form modal section below)
+// ══════════════════════════════════════════════════════════════
+
+function showSuccess(mode, name, empId, route, date, time, loc, startTime, startDate, isNightShift, logoutDateISO) {
+  document.getElementById('successIcon').textContent  = mode === 'in' ? '🟢' : (isNightShift ? '🌙' : '🏁');
+  const _st = TRANSLATIONS[currentLang] || TRANSLATIONS.en;
+  document.getElementById('successTitle').textContent = mode === 'in' ? _st.shiftStarted : (isNightShift ? _st.nightShift : _st.shiftComplete);
+  document.getElementById('successSub').textContent   = mode === 'in' ? _st.shiftRecorded : _st.shiftEndRecorded;
+  const rows = [
+    ['Name', name], ['Employee ID', empId], ['Vehicle No.', route.split(' | Route: ')[0] || route], ['Route', route.split(' | Route: ')[1] || ''], ['Date', date],
+    [mode === 'in' ? 'Shift Start' : 'Shift End', time],
+    ['Location', loc], ['Status', 'Present']
+  ];
+  if (mode === 'out' && startTime) {
+    const lbl = isNightShift ? `Shift Start (${startDate||''})` : 'Shift Start';
+    rows.splice(4, 0, [lbl, startTime]);
+    let insertAt = 5;
+    if (isNightShift) { rows.splice(insertAt, 0, ['🌙 Shift Type', 'Night / Cross-day shift']); insertAt++; }
+    const dur = calcDuration(startTime, time, startDate || '', logoutDateISO || '');
+    rows.splice(insertAt, 0, ['⏱ Duration', dur !== '-' ? dur : '—']);
+  }
+  document.getElementById('successGrid').innerHTML = rows
+    .map(r => `<div class="sg-row"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');
+  showPage('successPage');
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ADMIN TABS
+// ══════════════════════════════════════════════════════════════
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', ['attendance','drivers'][i] === tab));
+  document.getElementById('attendanceTab').style.display = tab === 'attendance' ? 'block' : 'none';
+  document.getElementById('driverTab').style.display     = tab === 'drivers'    ? 'block' : 'none';
+}
+
+// ══════════════════════════════════════════════════════════════
+//  RECORDS
+// ══════════════════════════════════════════════════════════════
+let allRecords = [];
+
+async function loadRecords() {
+  document.getElementById('recordsBody').innerHTML = '<tr><td colspan="14" class="no-data">Loading...</td></tr>';
+  try {
+    // Fetch both records and full driver roster in parallel
+    [allRecords, driversCache] = await Promise.all([apiGet('/records'), apiGet('/drivers')]);
+    updateStats();
+    renderRecords(allRecords);
+  } catch(e) {
+    document.getElementById('recordsBody').innerHTML = `<tr><td colspan="14" class="no-data">❌ Could not load records: ${e.message}</td></tr>`;
+  }
+}
+
+function updateStats() {
+  const today  = localDateISO();
+  const todayR = allRecords.filter(r => r.dateISO === today);
+
+  // Drivers who have an attendance record today (clocked in)
+  const presentEmpIds = new Set(todayR.map(r => r.empId));
+
+  // Absent = registered drivers who have NO record today
+  const absentDrivers = driversCache.filter(d => !presentEmpIds.has(d.empId));
+
+  document.getElementById('st0').textContent = allRecords.length;
+  document.getElementById('st1').textContent = todayR.length;
+  document.getElementById('st2').textContent = todayR.filter(r => r.status === 'Present').length;
+  document.getElementById('st3').textContent = absentDrivers.length;
+  document.getElementById('st4').textContent = todayR.filter(r => r.logoutTime).length;
+
+  // Render absent drivers panel content
+  renderAbsentPanel(absentDrivers, today);
+}
+
+let _absentPanelOpen = false;
+
+function toggleAbsentPanel() {
+  _absentPanelOpen = !_absentPanelOpen;
+  document.getElementById('absentPanel').style.display = _absentPanelOpen ? 'block' : 'none';
+}
+
+function renderAbsentPanel(absentDrivers, today) {
+  const el = document.getElementById('absentList');
+  if (!absentDrivers.length) {
+    el.innerHTML = '<div style="color:var(--success);font-size:.84rem;font-weight:700;padding:6px 0">✅ All registered drivers have clocked in today!</div>';
+    return;
+  }
+  const BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Ccircle cx='30' cy='22' r='12' fill='%23ccc'/%3E%3Cellipse cx='30' cy='50' rx='20' ry='12' fill='%23ccc'/%3E%3C/svg%3E";
+  el.innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px">
+      ${absentDrivers.map(d => `
+        <div style="display:flex;align-items:center;gap:10px;background:rgba(192,57,43,.04);border:1px solid rgba(192,57,43,.15);border-radius:9px;padding:10px 12px">
+          <img src="${d.photo||BLANK}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;border:1.5px solid rgba(192,57,43,.2);flex-shrink:0" alt="">
+          <div style="min-width:0">
+            <div style="font-family:'Barlow Condensed',sans-serif;font-size:.98rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${d.name}</div>
+            <div style="font-size:.69rem;color:var(--muted);font-family:monospace">${d.empId}</div>
+            ${d.defaultRoute ? `<div style="font-size:.69rem;color:var(--accent);font-weight:700;margin-top:2px">🚌 ${d.defaultRoute}</div>` : ''}
+          </div>
+          <span style="margin-left:auto;flex-shrink:0;background:rgba(192,57,43,.1);color:var(--danger);font-size:.63rem;font-weight:800;padding:2px 7px;border-radius:10px;text-transform:uppercase;letter-spacing:.05em">Absent</span>
+        </div>`).join('')}
+    </div>
+    <div style="margin-top:10px;font-size:.73rem;color:var(--muted)">
+      📅 For: <strong>${today}</strong> &nbsp;·&nbsp; ${absentDrivers.length} of ${driversCache.length} driver(s) not yet clocked in
+    </div>`;
+}
+
+function renderRecords(records) {
+  const tbody = document.getElementById('recordsBody');
+  document.getElementById('recCount').textContent = `${records.length} records`;
+  if (!records.length) { tbody.innerHTML = '<tr><td colspan="14" class="no-data">No records found.</td></tr>'; return; }
+  tbody.innerHTML = records.map(r => {
+    const dur = calcDuration(r.loginTime, r.logoutTime, r.dateISO, r.logoutDate);
+    const nightBadge = r.nightShift ? ' <span style="font-size:.65rem;background:rgba(123,45,139,.12);color:var(--purple);padding:2px 5px;border-radius:4px;font-weight:800">🌙 NIGHT</span>' : '';
+    const logoutCell = r.logoutTime
+      ? `<strong>${r.logoutTime}</strong>${r.logoutDate && r.logoutDate !== r.dateISO ? `<br><span style="font-size:.68rem;color:var(--muted)">${r.logoutDate}</span>` : ''}`
+      : '<span class="chip chip-pending"><span class="chip-dot"></span>Pending</span>';
+    const formProofCell = r.formSubmittedAt
+      ? `<span style="font-size:.68rem;color:var(--success);font-weight:700" title="Submitted by ${r.formSubmittedBy} at ${r.formSubmittedAt}">✅ ${r.formSubmittedAt}<br><span style="color:var(--muted);font-weight:500">${r.formSubmittedBy}</span></span>`
+      : `<span style="font-size:.68rem;color:var(--muted)">—</span>`;
+    const signatureCell = r.signatureData
+      ? `<div style="text-align:center">
+           <img src="${r.signatureData}" onclick="this.closest('tr').querySelector('.sig-modal')?.remove();const m=document.createElement('div');m.className='sig-modal';m.style='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;cursor:zoom-out';m.innerHTML='<div style=\\'background:#fff;border-radius:12px;padding:20px;max-width:90vw\\'><p style=\\'font-size:.75rem;color:#888;margin:0 0 8px\\'>Signed at ${r.signedAt||''}</p><img src=\\'${r.signatureData}\\' style=\\'max-width:500px;width:100%\\'/></div>';m.onclick=()=>m.remove();document.body.appendChild(m);"
+                style="height:38px;max-width:110px;border:1px solid #ddd;border-radius:5px;background:#fff;padding:2px;cursor:pointer;display:block;margin:0 auto" title="Click to enlarge" />
+           <span style="font-size:.6rem;color:var(--muted);display:block;margin-top:2px">${r.signedAt||''}</span>
+         </div>`
+      : `<span style="font-size:.68rem;color:var(--muted)">—</span>`;
+    return `<tr>
+      <td style="white-space:nowrap">${r.dateISO}</td>
+      <td><strong>${r.name}</strong>${nightBadge}</td>
+      <td style="font-family:monospace;font-size:.78rem">${r.empId}</td>
+      <td>${(r.busNo||'').split(' | Route: ')[0] || r.busNo || '—'}</td>
+      <td>${(r.busNo||'').split(' | Route: ')[1] || '—'}</td>
+      <td>${r.loginTime}</td>
+      <td>${logoutCell}</td>
+      <td>${r.logoutTime ? dur : '-'}</td>
+      <td style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.location}">${r.location || '—'}</td>
+      <td style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.logoutLocation || ''}">${r.logoutLocation || '—'}</td>
+      <td style="white-space:nowrap">${formProofCell}</td>
+      <td style="text-align:center;min-width:120px">${signatureCell}</td>
+      <td><span class="chip chip-${r.status==='Present'?'present':'absent'}"><span class="chip-dot"></span>${r.status}</span></td>
+      <td><button onclick="deleteRecord('${r.id}')" style="background:none;border:none;cursor:pointer;color:var(--muted);font-size:.85rem;padding:2px 6px;border-radius:4px" title="Delete">✕</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function calcDuration(t1, t2, d1, d2) {
+  if (!t1 || !t2) return '-';
+  try {
+    // Parse "hh:mm[:ss] AM/PM" (12-hr format) → total seconds since midnight
+    const parseToSecs = t => {
+      // Matches "9:37 PM", "9:37:45 PM", "12:05:00 AM", etc.
+      const m = t.trim().match(/(\d+):(\d+)(?::(\d+))?\s*(AM|PM)/i);
+      if (!m) return NaN;
+      let h = parseInt(m[1], 10);
+      const min = parseInt(m[2], 10);
+      const sec = m[3] ? parseInt(m[3], 10) : 0;
+      const ap = m[4].toUpperCase();
+      if (ap === 'AM' && h === 12) h = 0;    // 12:xx AM = midnight hour
+      if (ap === 'PM' && h !== 12) h += 12;  // 1–11 PM → 13–23
+      return h * 3600 + min * 60 + sec;
+    };
+    const s1 = parseToSecs(t1);
+    const s2 = parseToSecs(t2);
+    if (isNaN(s1) || isNaN(s2)) return '-';
+    let diffSecs = s2 - s1;
+    // Add full days if logout date is later than login date
+    if (d1 && d2 && d1 !== d2) {
+      const days = Math.round((new Date(d2) - new Date(d1)) / (1000 * 60 * 60 * 24));
+      diffSecs += days * 86400;
+    } else if (diffSecs < 0) {
+      // Same-day cross-midnight edge case only (no date info available)
+      diffSecs += 86400;
+    }
+    const h  = Math.floor(diffSecs / 3600);
+    const mn = Math.floor((diffSecs % 3600) / 60);
+    const sc = diffSecs % 60;
+    const nightBadge = (d1 && d2 && d1 !== d2) ? ' 🌙' : '';
+    // Show seconds only when shift is under 1 hour (useful for testing), else just h + m
+    if (h === 0 && mn < 2) return `${mn}m ${sc}s${nightBadge}`;
+    return `${h}h ${mn}m${nightBadge}`;
+  } catch (e) { return '-'; }
+}
+
+function applyFilters() {
+  const date   = document.getElementById('filterDate').value;
+  const emp    = document.getElementById('filterEmp').value.toLowerCase();
+  const status = document.getElementById('filterStatus').value;
+
+  if (status === 'Absent') {
+    // Absent = drivers with no record on the selected date (or today if no date filter)
+    const targetDate = date || localDateISO();
+    const presentEmpIds = new Set(allRecords.filter(r => r.dateISO === targetDate).map(r => r.empId));
+    const absentRows = driversCache
+      .filter(d => !presentEmpIds.has(d.empId))
+      .filter(d => !emp || d.empId.toLowerCase().includes(emp) || d.name.toLowerCase().includes(emp))
+      .map(d => ({
+        id: 'absent-' + d.empId, empId: d.empId, name: d.name, dateISO: targetDate,
+        busNo: '—', loginTime: '—', logoutTime: null, status: 'Absent',
+        location: '—', logoutLocation: null, nightShift: false,
+        formSubmittedAt: null, signatureData: null
+      }));
+    renderRecords(absentRows);
+    return;
+  }
+
+  renderRecords(allRecords.filter(r => {
+    if (date && r.dateISO !== date) return false;
+    if (emp && !r.empId.toLowerCase().includes(emp) && !r.name.toLowerCase().includes(emp)) return false;
+    if (status && r.status !== status) return false;
+    return true;
+  }));
+}
+
+function clearFilters() {
+  document.getElementById('filterDate').value  = '';
+  document.getElementById('filterEmp').value   = '';
+  document.getElementById('filterStatus').value = '';
+  renderRecords(allRecords);
+}
+
+function exportCSV() {
+  if (!allRecords.length) { toast('No records to export.', 'err'); return; }
+  const cols    = ['dateISO','name','empId','busNo','loginTime','logoutTime','status','nightShift','location','logoutLocation','formSubmittedAt','formSubmittedBy'];
+  const headers = ['Date','Name','Emp ID','Route','Shift Start (24hr)','Shift End (24hr)','Status','Night Shift','Clock-In Location','Clock-Out Location','Form Submitted At','Form Submitted By'];
+  const lines   = [headers.join(',')];
+  allRecords.forEach(r => lines.push(cols.map(c => {
+    let v = (r[c] !== undefined && r[c] !== null) ? r[c].toString() : '';
+    if (c === 'nightShift') v = r[c] ? 'YES' : 'NO';
+    return '"' + v.replace(/"/g, '""') + '"';
+  }).join(',')));
+  const a = document.createElement('a');
+  a.href     = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  a.download = 'attendance_' + localDateISO() + '.csv';
+  a.click();
+}
+
+
+async function deleteRecord(id) {
+  if (!confirm('Delete this attendance record?')) return;
+  try {
+    await apiDelete(`/records/${id}`);
+    loadRecords();
+    toast('Record deleted.', 'err');
+  } catch(e) { toast('❌ Delete failed: ' + e.message, 'err'); }
+}
+
+async function clearTodayRecords() {
+  const today = localDateISO();
+  const count = allRecords.filter(r => r.dateISO === today).length;
+  if (!count) { toast('No records for today.', 'err'); return; }
+  if (!confirm(`Delete all ${count} record(s) for today (${today})? This cannot be undone.`)) return;
+  try {
+    await apiDelete(`/records?date=${today}`);
+    loadRecords();
+    toast("Today's records cleared.", 'ok');
+  } catch(e) { toast('❌ Failed: ' + e.message, 'err'); }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  DRIVER MANAGEMENT
+// ══════════════════════════════════════════════════════════════
+function previewPhoto(input) {
+  if (!input.files[0]) return;
+  const statusEl = document.getElementById('photoFaceStatus');
+  statusEl.style.display = 'none';
+  const reader = new FileReader();
+  reader.onload = e => {
+    const dataUrl = e.target.result;
+    document.getElementById('photoPreview').src = dataUrl;
+    statusEl.style.display = 'block';
+    statusEl.style.background = 'rgba(138,128,112,.1)';
+    statusEl.style.color = 'var(--muted)';
+    statusEl.textContent = '⏳ Checking photo for face...';
+    loadFaceModels(ok => {
+      if (!ok) { statusEl.textContent = '⚠️ Could not validate photo (model error)'; return; }
+      getDescriptorFromImg(dataUrl).then(desc => {
+        if (desc) {
+          statusEl.style.background = 'rgba(45,106,79,.1)';
+          statusEl.style.color = 'var(--success)';
+          statusEl.textContent = '✅ Face detected — good photo!';
+        } else {
+          statusEl.style.background = 'rgba(192,57,43,.1)';
+          statusEl.style.color = 'var(--danger)';
+          statusEl.textContent = '❌ No face detected! Please upload a clear front-facing photo.';
+        }
+      });
+    });
+  };
+  reader.readAsDataURL(input.files[0]);
+}
+
+async function addDriver() {
+  const name    = document.getElementById('driverNameInput').value.trim();
+  const empId   = document.getElementById('driverEmpIdInput').value.trim();
+  const route   = document.getElementById('driverRouteInput').value.trim();
+  const phone   = document.getElementById('driverPhoneInput').value.trim();
+  const photo   = document.getElementById('photoPreview').src;
+  const hasPhoto = photo && !photo.includes('svg+xml');
+
+  if (!name || !empId) { toast('Please fill all required fields.', 'err'); return; }
+  if (!hasPhoto) { toast('Please upload a photo for face recognition.', 'err'); return; }
+
+  const statusEl = document.getElementById('photoFaceStatus');
+  if (statusEl.textContent.includes('❌')) { toast('❌ Cannot save — no face detected in photo.', 'err'); return; }
+  if (statusEl.textContent.includes('⏳')) { toast('⏳ Still checking photo... wait a moment.', 'err'); return; }
+
+  const btn = document.querySelector('[onclick="addDriver()"]');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+
+  try {
+    await apiPost('/drivers', { name, empId, defaultRoute: route, phone, photo });
+    document.getElementById('driverNameInput').value  = '';
+    document.getElementById('driverEmpIdInput').value = '';
+    document.getElementById('driverRouteInput').value = '';
+    document.getElementById('driverPhoneInput').value = '';
+    document.getElementById('photoPreview').src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Ccircle cx='30' cy='22' r='12' fill='%23ccc'/%3E%3Cellipse cx='30' cy='50' rx='20' ry='12' fill='%23ccc'/%3E%3C/svg%3E";
+    document.getElementById('photoInput').value = '';
+    statusEl.style.display = 'none';
+    await fetchDrivers();
+    renderDrivers();
+    toast('Driver added!', 'ok');
+  } catch(e) {
+    if (e.message.includes('already exists') || e.error?.includes('already exists')) {
+      toast('Employee ID already exists.', 'err');
+    } else {
+      toast('❌ Failed to save: ' + (e.error || e.message), 'err');
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '+ Add Driver'; }
+  }
+}
+
+async function deleteDriver(id) {
+  if (!confirm('Remove this driver? Their face data will be deleted.')) return;
+  try {
+    await apiDelete(`/drivers/${id}`);
+    await fetchDrivers();
+    renderDrivers();
+    toast('Driver removed.', 'ok');
+  } catch(e) { toast('❌ Delete failed: ' + e.message, 'err'); }
+}
+
+async function renderDrivers() {
+  const grid = document.getElementById('driverGrid');
+  grid.innerHTML = '<div style="color:var(--muted);font-size:.84rem;grid-column:1/-1;padding:20px 0">Loading...</div>';
+  const drivers = await fetchDrivers();
+  document.getElementById('driverCount').textContent = drivers.length;
+  if (!drivers.length) {
+    grid.innerHTML = '<div style="color:var(--muted);font-size:.84rem;grid-column:1/-1;padding:20px 0">No drivers registered yet. Add your first driver above.</div>';
+    return;
+  }
+  const BLANK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Ccircle cx='30' cy='22' r='12' fill='%23ccc'/%3E%3Cellipse cx='30' cy='50' rx='20' ry='12' fill='%23ccc'/%3E%3C/svg%3E";
+  grid.innerHTML = drivers.map(d => `
+    <div class="driver-card">
+      <button class="driver-del" onclick="deleteDriver('${d.id}')" title="Remove">✕</button>
+      <img class="driver-avatar" src="${d.photo||BLANK}" alt="">
+      <div class="driver-name">${d.name}</div>
+      <div class="driver-id">${d.empId}</div>
+      ${d.defaultRoute ? `<div class="driver-route">🛣️ Route: ${d.defaultRoute}</div>` : ''}
+      ${d.phone ? `<div style="font-size:.71rem;color:var(--muted);margin-top:4px">📱 ${d.phone}</div>` : ''}
+      ${d.photo
+        ? '<div style="font-size:.67rem;color:var(--success);margin-top:6px">✅ Photo registered</div>'
+        : '<div style="font-size:.67rem;color:var(--danger);margin-top:6px">⚠️ No photo — recognition unavailable</div>'}
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════════════════════════════
+//  UTILS
+// ══════════════════════════════════════════════════════════════
+
+// ── IST time/date helpers ─────────────────────────────────────────────────
+// Returns time in 12-hr format with AM/PM e.g. "9:37:45 PM"
+function toISTString(isoOrDate) {
+  if (!isoOrDate) return '';
+  const d = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate;
+  return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: true
+  }) + ' IST';
+}
+
+function getISTTime12hr(date) {
+  const d = date || new Date();
+  const ist = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  let h = ist.getHours();
+  const m = ist.getMinutes();
+  const s = ist.getSeconds();
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12; // convert 0→12, 13→1, etc.
+  return `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')} ${ap}`;
+}
+
+// Returns date as "30 Mar 2026"
+function getISTDateLabel(date) {
+  const d = date || new Date();
+  return d.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric', timeZone:'Asia/Kolkata' });
+}
+
+function localDateISO(date) {
+  // Always compute date in IST (Asia/Kolkata, UTC+5:30) to avoid midnight mismatches
+  const d = date || new Date();
+  const ist = new Date(d.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const yr = ist.getFullYear();
+  const mo = String(ist.getMonth() + 1).padStart(2, '0');
+  const dy = String(ist.getDate()).padStart(2, '0');
+  return `${yr}-${mo}-${dy}`;
+}
+
+function toast(msg, type) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className   = 'show' + (type ? ' '+type : '');
+  setTimeout(() => { el.className = ''; }, 3500);
+}
+
+// ── Multi-language support ────────────────────────────────────
+const TRANSLATIONS = {
+  en: {
+    landTitle:        'Driver Attendance',
+    landSub:          'Scan your face to start or end your shift.',
+    shiftStartTitle:  'Shift Start',
+    shiftStartSub:    'Scan face to start shift',
+    shiftEndTitle:    'Shift End',
+    shiftEndSub:      'Scan face to end shift',
+    adminAccess:      '🔐 Admin Access',
+    faceScanTitle:    'Face Scan',
+    faceScanSub:      'Look into the camera. Keep your face inside the circle.',
+    scanFaceBtn:      '📷 Scan Face',
+    confirmBtn:       '✅ Confirm',
+    backBtn:          '← Back',
+    backHomeBtn:      '← Back to Home',
+    vehicleLabel:     'Vehicle Register Number *',
+    vehiclePlaceholder:'e.g. KA01AB1234',
+    routeLabel:       'Route Number',
+    routePlaceholder: 'Auto-filled — edit if needed',
+    routeHint:        '✏️ Pre-filled from your profile — you can edit if needed',
+    scanningStatus:   '📷 Scanning...',
+    attendanceRecorded:'Attendance Recorded!',
+    attendanceSaved:  'Your attendance has been saved.',
+    shiftStarted:     'Shift Started!',
+    shiftRecorded:    'Your attendance has been recorded.',
+    shiftComplete:    'Shift Complete!',
+    nightShift:       'Night Shift Complete! 🌙',
+    shiftEndRecorded: 'Your shift end has been recorded.',
+    shiftStartScan:   'Shift Start — Face Scan',
+    shiftEndScan:     'Shift End — Face Scan',
+    wbTitle:          'Quick Check-In',
+    wbSub:            'Two questions to help us take care of you. Tap your answer.',
+    wbHint:           'Please make a selection.',
+  },
+  hi: {
+    landTitle:        'चालक उपस्थिति',
+    landSub:          'अपनी पाली शुरू या समाप्त करने के लिए चेहरा स्कैन करें।',
+    shiftStartTitle:  'पाली शुरू',
+    shiftStartSub:    'पाली शुरू करने के लिए चेहरा स्कैन करें',
+    shiftEndTitle:    'पाली समाप्त',
+    shiftEndSub:      'पाली समाप्त करने के लिए चेहरा स्कैन करें',
+    adminAccess:      '🔐 व्यवस्थापक पहुँच',
+    faceScanTitle:    'चेहरा स्कैन',
+    faceScanSub:      'कैमरे में देखें। अपना चेहरा वृत्त के अंदर रखें।',
+    scanFaceBtn:      '📷 चेहरा स्कैन करें',
+    confirmBtn:       '✅ पुष्टि करें',
+    backBtn:          '← वापस',
+    backHomeBtn:      '← होम पर वापस',
+    vehicleLabel:     'वाहन पंजीकरण संख्या *',
+    vehiclePlaceholder:'जैसे KA01AB1234',
+    routeLabel:       'मार्ग संख्या',
+    routePlaceholder: 'स्वतः भरा — जरूरत हो तो बदलें',
+    routeHint:        '✏️ आपकी प्रोफ़ाइल से भरा गया — आवश्यकता हो तो संपादित करें',
+    scanningStatus:   '📷 स्कैन हो रहा है...',
+    attendanceRecorded:'उपस्थिति दर्ज हुई!',
+    attendanceSaved:  'आपकी उपस्थिति सहेज ली गई है।',
+    shiftStarted:     'पाली शुरू हुई!',
+    shiftRecorded:    'आपकी उपस्थिति दर्ज कर ली गई है।',
+    shiftComplete:    'पाली पूरी हुई!',
+    nightShift:       'रात की पाली पूरी! 🌙',
+    shiftEndRecorded: 'आपकी पाली समाप्ति दर्ज कर ली गई है।',
+    shiftStartScan:   'पाली शुरू — चेहरा स्कैन',
+    shiftEndScan:     'पाली समाप्त — चेहरा स्कैन',
+    wbTitle:          'त्वरित जाँच',
+    wbSub:            'आपकी देखभाल के लिए दो सवाल। अपना जवाब चुनें।',
+    wbHint:           'कृपया एक विकल्प चुनें।',
+  },
+  kn: {
+    landTitle:        'ಚಾಲಕ ಹಾಜರಾತಿ',
+    landSub:          'ನಿಮ್ಮ ಪಾಳಿ ಪ್ರಾರಂಭಿಸಲು ಅಥವಾ ಮುಗಿಸಲು ಮುಖ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.',
+    shiftStartTitle:  'ಪಾಳಿ ಪ್ರಾರಂಭ',
+    shiftStartSub:    'ಪಾಳಿ ಪ್ರಾರಂಭಿಸಲು ಮುಖ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ',
+    shiftEndTitle:    'ಪಾಳಿ ಅಂತ್ಯ',
+    shiftEndSub:      'ಪಾಳಿ ಮುಗಿಸಲು ಮುಖ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ',
+    adminAccess:      '🔐 ನಿರ್ವಾಹಕ ಪ್ರವೇಶ',
+    faceScanTitle:    'ಮುಖ ಸ್ಕ್ಯಾನ್',
+    faceScanSub:      'ಕ್ಯಾಮೆರಾ ಕಡೆ ನೋಡಿ. ನಿಮ್ಮ ಮುಖವನ್ನು ವೃತ್ತದೊಳಗೆ ಇರಿಸಿ.',
+    scanFaceBtn:      '📷 ಮುಖ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ',
+    confirmBtn:       '✅ ದೃಢೀಕರಿಸಿ',
+    backBtn:          '← ಹಿಂದೆ',
+    backHomeBtn:      '← ಮುಖಪುಟಕ್ಕೆ ಹಿಂದೆ',
+    vehicleLabel:     'ವಾಹನ ನೋಂದಣಿ ಸಂಖ್ಯೆ *',
+    vehiclePlaceholder:'ಉದಾ: KA01AB1234',
+    routeLabel:       'ಮಾರ್ಗ ಸಂಖ್ಯೆ',
+    routePlaceholder: 'ಸ್ವಯಂ ತುಂಬಲ್ಪಟ್ಟಿದೆ — ಬೇಕಿದ್ದರೆ ಬದಲಿಸಿ',
+    routeHint:        '✏️ ನಿಮ್ಮ ಪ್ರೊಫೈಲ್‌ನಿಂದ ತುಂಬಲ್ಪಟ್ಟಿದೆ — ಅಗತ್ಯವಿದ್ದರೆ ಸಂಪಾದಿಸಿ',
+    scanningStatus:   '📷 ಸ್ಕ್ಯಾನ್ ಆಗುತ್ತಿದೆ...',
+    attendanceRecorded:'ಹಾಜರಾತಿ ದಾಖಲಾಯಿತು!',
+    attendanceSaved:  'ನಿಮ್ಮ ಹಾಜರಾತಿ ಉಳಿಸಲಾಗಿದೆ.',
+    shiftStarted:     'ಪಾಳಿ ಪ್ರಾರಂಭವಾಯಿತು!',
+    shiftRecorded:    'ನಿಮ್ಮ ಹಾಜರಾತಿ ದಾಖಲಾಗಿದೆ.',
+    shiftComplete:    'ಪಾಳಿ ಮುಗಿಯಿತು!',
+    nightShift:       'ರಾತ್ರಿ ಪಾಳಿ ಮುಗಿಯಿತು! 🌙',
+    shiftEndRecorded: 'ನಿಮ್ಮ ಪಾಳಿ ಅಂತ್ಯ ದಾಖಲಾಗಿದೆ.',
+    shiftStartScan:   'ಪಾಳಿ ಪ್ರಾರಂಭ — ಮುಖ ಸ್ಕ್ಯಾನ್',
+    shiftEndScan:     'ಪಾಳಿ ಅಂತ್ಯ — ಮುಖ ಸ್ಕ್ಯಾನ್',
+    wbTitle:          'ತ್ವರಿತ ಪರಿಶೀಲನೆ',
+    wbSub:            'ನಿಮ್ಮ ಕಾಳಜಿಗಾಗಿ ಎರಡು ಪ್ರಶ್ನೆಗಳು. ನಿಮ್ಮ ಉತ್ತರ ಆಯ್ಕೆ ಮಾಡಿ.',
+    wbHint:           'ದಯವಿಟ್ಟು ಒಂದು ಆಯ್ಕೆ ಮಾಡಿ.',
+  }
+};
+
+let currentLang = 'en';
+
+function setLang(lang) {
+  currentLang = lang;
+  document.querySelectorAll('.lang-btn').forEach((b,i) => b.classList.toggle('active', ['en','hi','kn'][i] === lang));
+  const t = TRANSLATIONS[lang];
+
+  // Landing page
+  const landH1 = document.querySelector('#landingPage h1');
+  if (landH1) landH1.textContent = t.landTitle;
+  const landSub = document.querySelector('#landingPage .land-sub');
+  if (landSub) landSub.textContent = t.landSub;
+  const modeBtns = document.querySelectorAll('#landingPage .mode-btn');
+  if (modeBtns[0]) {
+    modeBtns[0].querySelector('.mb-title').textContent = t.shiftStartTitle;
+    modeBtns[0].querySelector('.mb-sub').textContent   = t.shiftStartSub;
+  }
+  if (modeBtns[1]) {
+    modeBtns[1].querySelector('.mb-title').textContent = t.shiftEndTitle;
+    modeBtns[1].querySelector('.mb-sub').textContent   = t.shiftEndSub;
+  }
+  const adminBtn = document.querySelector('#landingPage .btn-back-sm');
+  if (adminBtn) adminBtn.textContent = t.adminAccess;
+
+  // Face scan page
+  const faceSub = document.querySelector('#facePage .face-sub');
+  if (faceSub) faceSub.textContent = t.faceScanSub;
+  const scanBtn = document.getElementById('scanBtn');
+  if (scanBtn) scanBtn.textContent = t.scanFaceBtn;
+  const confirmBtnEl = document.getElementById('confirmBtn');
+  if (confirmBtnEl) confirmBtnEl.textContent = t.confirmBtn;
+  const faceBackBtn = document.querySelector('#facePage .btn-back-sm');
+  if (faceBackBtn) faceBackBtn.textContent = t.backBtn;
+
+  // Route section labels
+  const routeLabels = document.querySelectorAll('#routeSection .route-field label');
+  if (routeLabels[0]) routeLabels[0].textContent = t.vehicleLabel;
+  if (routeLabels[1]) routeLabels[1].textContent = t.routeLabel;
+  const routeInput = document.getElementById('routeInput');
+  if (routeInput) routeInput.placeholder = t.vehiclePlaceholder;
+  const routeNumInput = document.getElementById('routeNumberInput');
+  if (routeNumInput) routeNumInput.placeholder = t.routePlaceholder;
+  const routeHintEl = document.querySelector('#routeSection .route-field div[style*="font-size"]');
+  if (routeHintEl) routeHintEl.textContent = t.routeHint;
+
+  // Camera status (only if showing default text)
+  const camStatus = document.getElementById('camStatus');
+  if (camStatus && (camStatus.textContent.includes('Scanning') || camStatus.textContent.includes('स्कैन') || camStatus.textContent.includes('ಸ್ಕ್ಯಾನ್'))) {
+    camStatus.textContent = t.scanningStatus;
+  }
+
+  // Wellbeing check-in section — re-render with new language
+  // quiz re-renders automatically from state
+
+  // Success page back button
+  const successBackBtn = document.querySelector('#successPage .btn-scan');
+  if (successBackBtn) successBackBtn.textContent = t.backHomeBtn;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════════════════
+(async function init() {
+  await checkApi();
+  if (apiOk) await fetchDrivers();  // pre-warm driver cache
+})();
+
+// ══════════════════════════════════════════════════════════════
+//  FORM MODAL (Microsoft Forms clock-in gate)
+// ══════════════════════════════════════════════════════════════
+const FORM_URL = 'https://forms.cloud.microsoft/r/Xkdz9sPxHf';
+let _formPendingArgs   = null;  // stores confirmAttendance args while form is open
+let _formIframeLoads   = 0;     // counts iframe load events: 1=form loaded, 2=submission confirmed
+let _formPollTimer     = null;  // fallback poll timer
+let _formSubmittedAt   = null;  // ISO timestamp when form was submitted
+let _formIframeSignal  = false; // true when iframe 2nd-load fired (thank-you page)
+let _formCheckboxTicked = false;// true when driver ticked the confirmation checkbox
+
+function showFormModal(pendingArgs) {
+  _formPendingArgs    = pendingArgs;
+  _formIframeLoads    = 0;
+  _formSubmittedAt    = null;
+  _formIframeSignal   = false;
+  _formCheckboxTicked = false;
+
+  // ── Skip-form mode: vehicle form already filled by another driver ──
+  if (pendingArgs.skipForm) {
+    const modal   = document.getElementById('formModal');
+    const iframe  = document.getElementById('formIframe');
+    const doneBtn = document.getElementById('formDoneBtn');
+    const badge   = document.getElementById('formSubmittedBadge');
+    const hint    = document.getElementById('formHintText');
+    const icon    = document.getElementById('formHintIcon');
+    const chk     = document.getElementById('formConfirmCheck');
+    const chkText = document.getElementById('formConfirmText');
+    const subtitle = document.getElementById('formModalSubtitle');
+
+    iframe.src = 'about:blank';
+    subtitle.textContent = `✅ Form already submitted for this vehicle by ${pendingArgs.formSubmittedBy}.`;
+    hint.textContent = 'This vehicle\'s form was already filled. Click DONE to record your attendance.';
+    icon.textContent = '✅';
+    badge.classList.add('show');
+    chk.checked = true;
+    chk.disabled = false;
+    chkText.textContent = 'Form already submitted for this vehicle';
+    chkText.classList.remove('waiting');
+    doneBtn.classList.add('ready');
+    _formIframeSignal   = true;
+    _formCheckboxTicked = true;
+    _formSubmittedAt    = pendingArgs.formSubmittedAt;
+    modal.classList.add('open');
+    return;
+  }
+
+  const modal    = document.getElementById('formModal');
+  const iframe   = document.getElementById('formIframe');
+  const doneBtn  = document.getElementById('formDoneBtn');
+  const badge    = document.getElementById('formSubmittedBadge');
+  const hint     = document.getElementById('formHintText');
+  const icon     = document.getElementById('formHintIcon');
+  const chk      = document.getElementById('formConfirmCheck');
+  const chkText  = document.getElementById('formConfirmText');
+  const subtitle = document.getElementById('formModalSubtitle');
+
+  // Reset UI
+  subtitle.textContent = 'You must fill and submit the form before your attendance is recorded.';
+  doneBtn.classList.remove('ready');
+  badge.classList.remove('show');
+  hint.textContent  = 'Fill and submit the form above, then tick the box to continue.';
+  icon.textContent  = '⏳';
+  chk.checked       = false;
+  chk.disabled      = true;   // locked until iframe signals submission
+  chkText.textContent = 'I confirm I have filled and submitted the form above';
+  chkText.classList.add('waiting');
+
+  // Load form fresh each time
+  iframe.src = 'about:blank';
+
+  iframe.onload = function () {
+    _formIframeLoads++;
+
+    if (_formIframeLoads === 1) {
+      // Form page loaded — driver can now fill it
+      hint.textContent = 'Fill in all fields, then click Submit in the form above.';
+    }
+
+    if (_formIframeLoads >= 2) {
+      // Thank-you / confirmation page appeared — form was submitted
+      clearTimeout(_formPollTimer);
+      _formIframeSignal  = true;
+      _formSubmittedAt   = toISTString(new Date());
+      badge.classList.add('show');
+      hint.textContent   = '✅ Form submitted! Now tick the checkbox below and click DONE.';
+      icon.textContent   = '✅';
+      // Unlock checkbox so driver can confirm
+      chk.disabled       = false;
+      chkText.textContent = 'I confirm I have submitted the form above';
+      chkText.classList.remove('waiting');
+    }
+  };
+
+  setTimeout(() => { iframe.src = FORM_URL; }, 50);
+  modal.classList.add('open');
+}
+
+// Called when driver ticks/unticks the confirmation checkbox
+function onFormConfirmChange() {
+  const chk = document.getElementById('formConfirmCheck');
+  _formCheckboxTicked = chk.checked;
+  _tryEnableFormDone();
+}
+
+// Enable DONE button only when BOTH signals are true
+function _tryEnableFormDone() {
+  if (_formIframeSignal && _formCheckboxTicked) {
+    enableFormDone('✅ All confirmed! Click DONE to record your attendance.');
+  }
+}
+
+function enableFormDone(hintMsg) {
+  const doneBtn = document.getElementById('formDoneBtn');
+  const hint    = document.getElementById('formHintText');
+  const icon    = document.getElementById('formHintIcon');
+
+  doneBtn.classList.add('ready');
+  hint.textContent = hintMsg || '✅ Form submitted! Click DONE to continue.';
+  icon.textContent = '✅';
+}
+function closeFormModal() {
+  clearTimeout(_formPollTimer);
+  const modal  = document.getElementById('formModal');
+  const iframe = document.getElementById('formIframe');
+  modal.classList.remove('open');
+  iframe.onload = null;
+  iframe.src    = 'about:blank';
+  _formPendingArgs    = null;
+  _formIframeLoads    = 0;
+  _formSubmittedAt    = null;
+  _formIframeSignal   = false;
+  _formCheckboxTicked = false;
+}
+
+async function formDoneContinue() {
+  // Double-check both gates (DONE button should already be locked, but safety first)
+  if (!_formIframeSignal || !_formCheckboxTicked) {
+    toast('⚠️ Please submit the form and tick the confirmation checkbox first.', 'err');
+    return;
+  }
+  const args = _formPendingArgs;
+  const submittedAt = _formSubmittedAt;
+  closeFormModal();
+  if (!args) return;
+  // Attach form proof before showing signature
+  args.formSubmittedAt = submittedAt || toISTString(new Date());
+  args.formSubmittedBy = args.driver ? args.driver.name : '';
+  // Open signature pad — attendance saved only after driver signs
+  openSignatureModal(args);
+}
+
+// ── Signature Pad ─────────────────────────────────────────────
+let _sigPendingArgs = null;
+let _sigDrawing     = false;
+let _sigHasSig      = false;
+let _sigCtx         = null;
+let _sigCanvas      = null;
+let _sigLastX       = 0;
+let _sigLastY       = 0;
+
+function _sigPos(e) {
+  const rect = _sigCanvas.getBoundingClientRect();
+  const scaleX = _sigCanvas.width  / rect.width;
+  const scaleY = _sigCanvas.height / rect.height;
+  if (e.touches) {
+    return {
+      x: (e.touches[0].clientX - rect.left) * scaleX,
+      y: (e.touches[0].clientY - rect.top)  * scaleY
+    };
+  }
+  return {
+    x: (e.clientX - rect.left) * scaleX,
+    y: (e.clientY - rect.top)  * scaleY
+  };
+}
+
+function _sigStart(e) {
+  e.preventDefault();
+  _sigDrawing = true;
+  const p = _sigPos(e);
+  _sigLastX = p.x; _sigLastY = p.y;
+  _sigCtx.beginPath();
+  _sigCtx.moveTo(p.x, p.y);
+}
+
+function _sigMove(e) {
+  if (!_sigDrawing) return;
+  e.preventDefault();
+  const p = _sigPos(e);
+  _sigCtx.lineWidth   = 2.5;
+  _sigCtx.lineCap     = 'round';
+  _sigCtx.lineJoin    = 'round';
+  _sigCtx.strokeStyle = '#131210';
+  _sigCtx.lineTo(p.x, p.y);
+  _sigCtx.stroke();
+  _sigCtx.beginPath();
+  _sigCtx.moveTo(p.x, p.y);
+  _sigLastX = p.x; _sigLastY = p.y;
+  if (!_sigHasSig) {
+    _sigHasSig = true;
+    _sigCanvas.classList.add('has-sig');
+    document.getElementById('sigConfirmBtn').classList.add('ready');
+    document.getElementById('sigHint').textContent = '✅ Signature captured. Click Confirm when ready.';
+  }
+}
+
+function _sigEnd(e) {
+  _sigDrawing = false;
+  _sigCtx.beginPath();
+}
+
+function clearSignature() {
+  _sigCtx.clearRect(0, 0, _sigCanvas.width, _sigCanvas.height);
+  _sigHasSig = false;
+  _sigCanvas.classList.remove('has-sig');
+  document.getElementById('sigConfirmBtn').classList.remove('ready');
+  document.getElementById('sigHint').textContent = '✏️ Draw your signature to continue.';
+}
+
+function openSignatureModal(pendingArgs) {
+  _sigPendingArgs = pendingArgs;
+  _sigHasSig      = false;
+  _sigDrawing     = false;
+
+  _sigCanvas = document.getElementById('signatureCanvas');
+  _sigCtx    = _sigCanvas.getContext('2d');
+  _sigCtx.clearRect(0, 0, _sigCanvas.width, _sigCanvas.height);
+  _sigCanvas.classList.remove('has-sig');
+
+  document.getElementById('sigConfirmBtn').classList.remove('ready');
+  document.getElementById('sigHint').textContent = '✏️ Draw your signature to continue.';
+
+  // Attach drawing events (remove old first to avoid duplicates)
+  _sigCanvas.onmousedown  = _sigStart;
+  _sigCanvas.onmousemove  = _sigMove;
+  _sigCanvas.onmouseup    = _sigEnd;
+  _sigCanvas.onmouseleave = _sigEnd;
+  _sigCanvas.ontouchstart = _sigStart;
+  _sigCanvas.ontouchmove  = _sigMove;
+  _sigCanvas.ontouchend   = _sigEnd;
+
+  document.getElementById('signatureModal').classList.add('open');
+}
+
+function closeSignatureModal() {
+  document.getElementById('signatureModal').classList.remove('open');
+  _sigPendingArgs = null;
+  _sigHasSig      = false;
+}
+
+async function signatureConfirmed() {
+  if (!_sigHasSig) {
+    toast('⚠️ Please provide your signature first.', 'err');
+    return;
+  }
+  const args = _sigPendingArgs;
+  // Capture signature as base64 PNG
+  args.signatureData = _sigCanvas.toDataURL('image/png');
+  args.signedAt      = toISTString(new Date());
+  closeSignatureModal();
+  if (!args) return;
+  // Now save attendance with signature attached
+  await _doSaveAttendance(args);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  WELLBEING QUESTION BANK  (shuffled daily, same 2 Qs for all drivers)
+// ══════════════════════════════════════════════════════════════
+
+// ══════════════════════════════════════════════════════════════
+//  DRIVER PRE-SHIFT REFRESH QUIZ  — 25-question bank, 15 shown
+//  Questions are randomized per-driver per-day (unique seed)
+// ══════════════════════════════════════════════════════════════
+
+const DRIVER_QUIZ_BANK = [
+  // ── 1. MOOD ───────────────────────────────────────────────
+  { id:'mood', cat:'Emotional State',
+    q: 'How would you describe your overall mood right now?',
+    opts:[
+      { v:'very_low',  e:'😞', t:'Very low — feeling down' },
+      { v:'low',       e:'😕', t:'A little off today' },
+      { v:'neutral',   e:'😐', t:'Neutral — just okay' },
+      { v:'good',      e:'😊', t:'Good — feeling positive' },
+      { v:'great',     e:'😄', t:'Great — really upbeat!' }
+    ]
+  },
+  // ── 2. SLEEP ──────────────────────────────────────────────
+  { id:'sleep', cat:'Rest & Recovery',
+    q: 'How well did you sleep before this shift?',
+    opts:[
+      { v:'none',      e:'😵', t:'Barely slept — very tired' },
+      { v:'poor',      e:'🥱', t:'Poor sleep — still groggy' },
+      { v:'fair',      e:'😌', t:'Fair — somewhat rested' },
+      { v:'good',      e:'😴', t:'Good — slept well' },
+      { v:'great',     e:'⚡', t:'Excellent — fully refreshed' }
+    ]
+  },
+  // ── 3. STRESS ─────────────────────────────────────────────
+  { id:'stress', cat:'Mental Wellbeing',
+    q: 'What is your stress level heading into this shift?',
+    opts:[
+      { v:'very_high', e:'😤', t:'Very high — overwhelmed' },
+      { v:'high',      e:'😬', t:'High — a lot on my mind' },
+      { v:'moderate',  e:'😑', t:'Moderate — manageable' },
+      { v:'low',       e:'😌', t:'Low — fairly relaxed' },
+      { v:'none',      e:'🧘', t:'None — completely calm' }
+    ]
+  },
+  // ── 4. FOCUS ──────────────────────────────────────────────
+  { id:'focus', cat:'Mental Readiness',
+    q: 'How focused and alert do you feel right now?',
+    opts:[
+      { v:'very_low',  e:'🌫️', t:'Very unfocused — mind wandering' },
+      { v:'low',       e:'😶', t:'A bit distracted' },
+      { v:'okay',      e:'🙂', t:'Okay — can concentrate' },
+      { v:'sharp',     e:'🎯', t:'Sharp — fully focused' },
+      { v:'laser',     e:'🔥', t:'Laser sharp — totally on it' }
+    ]
+  },
+  // ── 5. PHYSICAL HEALTH ────────────────────────────────────
+  { id:'health', cat:'Physical Wellbeing',
+    q: 'How is your body feeling physically today?',
+    opts:[
+      { v:'unwell',    e:'🤒', t:'Unwell — not feeling good' },
+      { v:'sore',      e:'💢', t:'Sore or stiff — manageable' },
+      { v:'tired',     e:'😓', t:'Tired but okay' },
+      { v:'fine',      e:'🙂', t:'Fine — no issues' },
+      { v:'great',     e:'🏃', t:'Fit & fresh — great shape' }
+    ]
+  },
+  // ── 6. EMOTIONAL PRESSURE ─────────────────────────────────
+  { id:'pressure', cat:'Emotional State',
+    q: 'Are you carrying any emotional pressure from outside work?',
+    opts:[
+      { v:'heavy',     e:'😔', t:'Yes — heavy on my heart' },
+      { v:'some',      e:'😟', t:'Some — trying to set it aside' },
+      { v:'little',    e:'😐', t:'A little — won\'t affect work' },
+      { v:'no',        e:'😊', t:'No — mind is clear' },
+      { v:'great',     e:'❤️', t:'All good — feeling supported' }
+    ]
+  },
+  // ── 7. NUTRITION / HYDRATION ──────────────────────────────
+  { id:'nutrition', cat:'Physical Readiness',
+    q: 'Have you had food and water before starting this shift?',
+    opts:[
+      { v:'neither',   e:'❌', t:'Neither — nothing yet' },
+      { v:'water',     e:'💧', t:'Water only — not eaten' },
+      { v:'food',      e:'🍱', t:'Eaten — but no water' },
+      { v:'both',      e:'✅', t:'Both — ready to go' },
+      { v:'full',      e:'💪', t:'Fully fuelled & hydrated' }
+    ]
+  },
+  // ── 8. MOTIVATION ─────────────────────────────────────────
+  { id:'motivation', cat:'Mental Readiness',
+    q: 'How motivated do you feel to do a great job today?',
+    opts:[
+      { v:'none',      e:'😶', t:'Not motivated at all' },
+      { v:'low',       e:'😑', t:'Low — just getting through it' },
+      { v:'okay',      e:'🙂', t:'Okay — it\'s a normal day' },
+      { v:'good',      e:'😃', t:'Good — looking forward to it' },
+      { v:'high',      e:'🚀', t:'Very motivated — let\'s go!' }
+    ]
+  },
+  // ── 9. ANGER / FRUSTRATION ────────────────────────────────
+  { id:'anger', cat:'Emotional State',
+    q: 'Have you felt angry or frustrated in the last few hours?',
+    opts:[
+      { v:'very',      e:'😡', t:'Very angry — still bothered' },
+      { v:'somewhat',  e:'😠', t:'Somewhat — trying to calm down' },
+      { v:'little',    e:'😤', t:'A little — fading away' },
+      { v:'no',        e:'😌', t:'No — not at all' },
+      { v:'peaceful',  e:'☮️', t:'Completely at peace' }
+    ]
+  },
+  // ── 10. CONFIDENCE ────────────────────────────────────────
+  { id:'confidence', cat:'Mental Readiness',
+    q: 'How confident do you feel about handling your route today?',
+    opts:[
+      { v:'very_low',  e:'😨', t:'Not confident — nervous' },
+      { v:'low',       e:'😟', t:'A bit unsure' },
+      { v:'okay',      e:'🙂', t:'Okay — I can manage' },
+      { v:'confident', e:'💪', t:'Confident — know my route' },
+      { v:'very',      e:'🦁', t:'Very confident — totally ready' }
+    ]
+  },
+  // ── 11. PERSONAL / FAMILY ─────────────────────────────────
+  { id:'family', cat:'Personal Wellbeing',
+    q: 'Is everything okay on the personal and family front today?',
+    opts:[
+      { v:'crisis',    e:'😰', t:'Serious concern weighing on me' },
+      { v:'some',      e:'😥', t:'Some worry — hard to set aside' },
+      { v:'okay',      e:'😐', t:'Okay — managing it' },
+      { v:'good',      e:'😊', t:'Good — no worries' },
+      { v:'great',     e:'❤️', t:'Great — family is well!' }
+    ]
+  },
+  // ── 12. TEAM RELATIONS ────────────────────────────────────
+  { id:'team', cat:'Workplace Wellbeing',
+    q: 'How do you feel about your relationship with your team today?',
+    opts:[
+      { v:'conflict',  e:'⚡', t:'There\'s some conflict / tension' },
+      { v:'distant',   e:'😶', t:'Feeling a bit distant' },
+      { v:'neutral',   e:'🤝', t:'Neutral — professional' },
+      { v:'good',      e:'😊', t:'Good — team is supportive' },
+      { v:'great',     e:'🌟', t:'Excellent — great team spirit' }
+    ]
+  },
+  // ── 13. SAFETY MINDSET ────────────────────────────────────
+  { id:'safety', cat:'Safety Awareness',
+    q: 'How aware are you of safe driving rules right now?',
+    opts:[
+      { v:'low',       e:'⚠️', t:'Not thinking about it much' },
+      { v:'okay',      e:'🙂', t:'Aware — will try to follow' },
+      { v:'good',      e:'✅', t:'Good — safety is a priority' },
+      { v:'high',      e:'🛡️', t:'Very aware — safety first' },
+      { v:'excellent', e:'🏆', t:'Excellent — zero compromise' }
+    ]
+  },
+  // ── 14. DISTRACTION RISK ──────────────────────────────────
+  { id:'distraction', cat:'Safety Awareness',
+    q: 'Do you have anything on your mind that could distract you while driving?',
+    opts:[
+      { v:'lot',       e:'😵', t:'Yes — a lot on my mind' },
+      { v:'some',      e:'😟', t:'Some things — trying to focus' },
+      { v:'little',    e:'😐', t:'A little — manageable' },
+      { v:'no',        e:'😊', t:'No — fully present' },
+      { v:'clear',     e:'🎯', t:'Completely clear-headed' }
+    ]
+  },
+  // ── 15. ENERGY LEVEL ──────────────────────────────────────
+  { id:'energy', cat:'Physical Readiness',
+    q: 'What is your energy level right now?',
+    opts:[
+      { v:'drained',   e:'🪫', t:'Drained — very low energy' },
+      { v:'low',       e:'😓', t:'Low — running on empty' },
+      { v:'okay',      e:'😐', t:'Okay — enough to manage' },
+      { v:'good',      e:'⚡', t:'Good — energised' },
+      { v:'high',      e:'🔋', t:'High energy — fully charged' }
+    ]
+  },
+  // ── 16. PATIENCE ──────────────────────────────────────────
+  { id:'patience', cat:'Emotional State',
+    q: 'How patient do you feel you will be with passengers and traffic today?',
+    opts:[
+      { v:'none',      e:'😤', t:'Not patient — already irritable' },
+      { v:'low',       e:'😟', t:'Low — might struggle' },
+      { v:'okay',      e:'😐', t:'Okay — will try' },
+      { v:'good',      e:'😊', t:'Good — generally patient' },
+      { v:'very',      e:'🕊️', t:'Very patient — calm no matter what' }
+    ]
+  },
+  // ── 17. PURPOSE ───────────────────────────────────────────
+  { id:'purpose', cat:'Mental Wellbeing',
+    q: 'How much do you feel that your work matters and makes a difference?',
+    opts:[
+      { v:'none',      e:'😔', t:'Not at all — just a job' },
+      { v:'little',    e:'😑', t:'A little — sometimes' },
+      { v:'some',      e:'🙂', t:'Somewhat — it helps people' },
+      { v:'yes',       e:'😊', t:'Yes — my work matters' },
+      { v:'strongly',  e:'🌟', t:'Strongly — proud of what I do' }
+    ]
+  },
+  // ── 18. ANXIETY ───────────────────────────────────────────
+  { id:'anxiety', cat:'Mental Wellbeing',
+    q: 'Are you feeling any anxiety or worry about the shift ahead?',
+    opts:[
+      { v:'very',      e:'😰', t:'Yes — very anxious' },
+      { v:'some',      e:'😟', t:'Some anxiety — trying to breathe' },
+      { v:'little',    e:'😐', t:'A little — fading away' },
+      { v:'no',        e:'😌', t:'No anxiety at all' },
+      { v:'excited',   e:'😄', t:'Not anxious — just excited!' }
+    ]
+  },
+  // ── 19. ROAD AWARENESS ────────────────────────────────────
+  { id:'road', cat:'Safety Awareness',
+    q: 'How aware are you of today\'s road and weather conditions?',
+    opts:[
+      { v:'unaware',   e:'🌫️', t:'Not checked — unaware' },
+      { v:'little',    e:'🤔', t:'Heard something — not sure' },
+      { v:'aware',     e:'🌧️', t:'Aware — conditions are okay' },
+      { v:'checked',   e:'✅', t:'Fully checked — all good' },
+      { v:'clear',     e:'🛣️', t:'Clear roads — perfect conditions' }
+    ]
+  },
+  // ── 20. SELF-WORTH ────────────────────────────────────────
+  { id:'selfworth', cat:'Emotional State',
+    q: 'How do you feel about yourself as a person today?',
+    opts:[
+      { v:'very_low',  e:'😞', t:'Very low — struggling inside' },
+      { v:'low',       e:'😕', t:'Not great — a bit down' },
+      { v:'okay',      e:'😐', t:'Okay — neutral' },
+      { v:'good',      e:'😊', t:'Good — feeling okay about myself' },
+      { v:'great',     e:'💛', t:'Great — confident and valued' }
+    ]
+  },
+  // ── 21. VEHICLE READINESS ─────────────────────────────────
+  { id:'vehicle', cat:'Safety Awareness',
+    q: 'How is your vehicle condition before starting the route?',
+    opts:[
+      { v:'issue',     e:'🔧', t:'Has an issue — needs attention' },
+      { v:'minor',     e:'⚠️', t:'Minor concern — worth noting' },
+      { v:'okay',      e:'🙂', t:'Seems okay — not fully checked' },
+      { v:'good',      e:'👍', t:'Good — checked and all okay' },
+      { v:'perfect',   e:'🚌', t:'Perfect — fully ready to roll' }
+    ]
+  },
+  // ── 22. LONELINESS ────────────────────────────────────────
+  { id:'loneliness', cat:'Personal Wellbeing',
+    q: 'Do you feel connected to your colleagues and workplace today?',
+    opts:[
+      { v:'isolated',  e:'😔', t:'Feeling quite isolated' },
+      { v:'distant',   e:'😶', t:'A bit disconnected' },
+      { v:'okay',      e:'🙂', t:'Okay — professional ties' },
+      { v:'connected', e:'🤝', t:'Connected — good bonds' },
+      { v:'strong',    e:'❤️', t:'Strong bonds — great community' }
+    ]
+  },
+  // ── 23. GRATITUDE ─────────────────────────────────────────
+  { id:'gratitude', cat:'Mental Wellbeing',
+    q: 'Can you think of something positive about today as you start your shift?',
+    opts:[
+      { v:'none',      e:'😔', t:'Nothing comes to mind' },
+      { v:'hard',      e:'😐', t:'Hard to think of something' },
+      { v:'little',    e:'🙂', t:'A small thing — I\'ll hold on to it' },
+      { v:'yes',       e:'😊', t:'Yes — feeling grateful' },
+      { v:'many',      e:'🌞', t:'Many things — feeling blessed' }
+    ]
+  },
+  // ── 24. CONFLICT ──────────────────────────────────────────
+  { id:'conflict', cat:'Workplace Wellbeing',
+    q: 'Have you had any conflict or disagreement at work recently?',
+    opts:[
+      { v:'serious',   e:'⚡', t:'Serious unresolved conflict' },
+      { v:'some',      e:'😠', t:'Some tension — still ongoing' },
+      { v:'minor',     e:'😐', t:'Minor issue — nearly resolved' },
+      { v:'no',        e:'😊', t:'No conflict — all good' },
+      { v:'great',     e:'🌟', t:'Excellent relationships at work' }
+    ]
+  },
+  // ── 25. OVERALL READINESS ─────────────────────────────────
+  { id:'readiness', cat:'Overall Readiness',
+    q: 'Overall, how ready do you feel to start your shift right now?',
+    opts:[
+      { v:'not',       e:'🚫', t:'Not ready — need support' },
+      { v:'low',       e:'😟', t:'Low — have some concerns' },
+      { v:'okay',      e:'🙂', t:'Okay — will give it my best' },
+      { v:'ready',     e:'✅', t:'Ready — let\'s do this' },
+      { v:'very',      e:'🚀', t:'Very ready — absolutely on it!' }
+    ]
+  },
+];
+
+// ── Quiz state ────────────────────────────────────────────────
+let _quizQuestions   = [];   // 15 questions for this driver+day
+let _quizCurrent     = 0;    // current question index
+let _quizAnswers     = {};   // { questionId: value }
+let _quizComplete    = false;
+let _quizDriverSeed  = '';   // set when driver is matched
+
+// ── Seeded PRNG (splitmix32 style) ───────────────────────────
+function _seededRand(seed) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+    h >>>= 0;
+  }
+  return function() {
+    h ^= h << 13; h ^= h >> 17; h ^= h << 5; h >>>= 0;
+    return (h >>> 0) / 0xffffffff;
+  };
+}
+
+// ── Pick 15 unique questions, shuffled per driver per day ─────
+function buildDriverQuiz(driverEmpId) {
+  const today = new Date();
+  const dateKey = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+  _quizDriverSeed = `fleet-quiz-${driverEmpId}-${dateKey}`;
+  const rand = _seededRand(_quizDriverSeed);
+
+  // Fisher-Yates shuffle of full bank
+  const pool = [...DRIVER_QUIZ_BANK];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  _quizQuestions = pool.slice(0, 15);
+  _quizCurrent   = 0;
+  _quizAnswers   = {};
+  _quizComplete  = false;
+}
+
+// ── Launch quiz modal ─────────────────────────────────────────
+function launchDriverQuiz() {
+  if (_quizComplete) return;
+  if (_quizQuestions.length === 0) {
+    // fallback: build with anonymous seed if driver not yet set
+    buildDriverQuiz('guest-' + Date.now());
+  }
+  renderQuizQuestion();
+  document.getElementById('driverQuizModal').classList.add('show');
+}
+
+// ── Render current question ───────────────────────────────────
+function renderQuizQuestion() {
+  const total = 15;
+  const idx   = _quizCurrent;
+  const q     = _quizQuestions[idx];
+  const pct   = Math.round(((idx) / total) * 100);
+
+  document.getElementById('quizCounter').textContent     = `${idx + 1} / ${total}`;
+  document.getElementById('quizProgressBar').style.width = `${Math.max(pct, 4)}%`;
+  document.getElementById('quizHint').classList.remove('show');
+
+  const isLast   = idx === total - 1;
+  const nextBtn  = document.getElementById('quizNextBtn');
+  nextBtn.textContent = isLast ? 'Finish ✓' : 'Next →';
+
+  const selected = _quizAnswers[q.id] || null;
+  const optsHtml = q.opts.map(o => {
+    const sel = selected === o.v ? ' selected' : '';
+    return `<button class="quiz-opt${sel}" onclick="selectQuizOpt(this,'${q.id}','${o.v}')">
+      <span class="qo-emoji">${o.e}</span><span>${o.t}</span>
+    </button>`;
+  }).join('');
+
+  document.getElementById('quizBody').innerHTML = `
+    <div class="quiz-category">${q.cat}</div>
+    <div class="quiz-question">${q.q}</div>
+    <div class="quiz-options">${optsHtml}</div>`;
+}
+
+// ── Select an option ──────────────────────────────────────────
+function selectQuizOpt(btn, qId, val) {
+  _quizAnswers[qId] = val;
+  document.querySelectorAll('.quiz-opt').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+  document.getElementById('quizHint').classList.remove('show');
+}
+
+// ── Next / Finish ─────────────────────────────────────────────
+function quizNext() {
+  const q = _quizQuestions[_quizCurrent];
+  if (!_quizAnswers[q.id]) {
+    document.getElementById('quizHint').classList.add('show');
+    return;
+  }
+  if (_quizCurrent < 14) {
+    _quizCurrent++;
+    renderQuizQuestion();
+  } else {
+    // All 15 answered — close modal and update status
+    _quizComplete = true;
+    document.getElementById('driverQuizModal').classList.remove('show');
+    // Update status row
+    const titleEl = document.getElementById('quizStatusTitle');
+    const subEl   = document.getElementById('quizStatusSub');
+    const btnEl   = document.getElementById('quizLaunchBtn');
+    if (titleEl) titleEl.textContent = '✅ Pre-Shift Check-In Complete';
+    if (subEl)   subEl.textContent   = '15 questions answered — you\'re cleared to proceed';
+    if (btnEl) { btnEl.textContent = 'Done'; btnEl.disabled = true; btnEl.style.background = 'var(--success)'; }
+    toast('✅ Pre-shift check-in complete! You may now confirm your attendance.', 'ok');
+  }
+}
+
+// ── Reset quiz (called when going home / new driver) ──────────
+function resetWbAnswers() {
+  _quizComplete   = false;
+  _quizQuestions  = [];
+  _quizCurrent    = 0;
+  _quizAnswers    = {};
+  _quizDriverSeed = '';
+  const titleEl = document.getElementById('quizStatusTitle');
+  const subEl   = document.getElementById('quizStatusSub');
+  const btnEl   = document.getElementById('quizLaunchBtn');
+  if (titleEl) titleEl.textContent = 'Pre-Shift Refresh Required';
+  if (subEl)   subEl.textContent   = 'Answer 15 quick questions to proceed';
+  if (btnEl)   { btnEl.textContent = 'Start Quiz'; btnEl.disabled = false; btnEl.style.background = 'var(--accent)'; }
+}
+
+// ── Validate (replaces old validateWbAnswers) ─────────────────
+function validateWbAnswers() {
+  if (!_quizComplete) {
+    toast('⚠️ Please complete the 15-question pre-shift check-in first.', 'err');
+    return false;
+  }
+  return true;
+}
+
+
+
+// ── Split confirmAttendance into two phases ──────────────────
+// Phase 1: validate + show form modal
+// Phase 2: _doSaveAttendance (called after form is done)
+
+async function confirmAttendance() {
+  if (!matchedDriver) return;
+  const confirmBtn = document.getElementById('confirmBtn');
+
+  const now       = new Date();
+  const dateISO   = localDateISO(now);
+  const timeStr   = getISTTime12hr(now);
+  const dateLabel = getISTDateLabel(now);
+  const loc       = currentLocationLabel || 'Unknown';
+
+  if (scanMode === 'in') {
+    const vehicleReg = document.getElementById('routeInput').value.trim();
+    const routeNum   = document.getElementById('routeNumberInput').value.trim();
+    if (!vehicleReg) { toast('Please enter the Vehicle Register Number.', 'err'); return; }
+    if (!routeNum || routeNum === '—') { toast('Please enter a Route Number.', 'err'); return; }
+    if (!validateWbAnswers()) { toast('Please answer both check-in questions.', 'err'); return; }
+    const route = `${vehicleReg} | Route: ${routeNum}`;
+
+    // Check duplicate before showing form
+    confirmBtn.disabled = true;
+    confirmBtn.innerHTML = '<span class="spinner"></span>Checking...';
+    try {
+      const todayRecs = await apiGet(`/records?empId=${encodeURIComponent(matchedDriver.empId)}&date=${dateISO}`);
+      if (todayRecs.length > 0) {
+        const existing = todayRecs[0];
+        if (!existing.logoutTime) {
+          toast(`⚠️ ${matchedDriver.name} is already clocked in today. Please use Clock Out.`, 'err');
+        } else {
+          toast(`✅ ${matchedDriver.name} has already completed their shift for today (${existing.loginTime} – ${existing.logoutTime}).`, 'err');
+        }
+        confirmBtn.disabled = false;
+        confirmBtn.innerHTML = '✅ Confirm';
+        return;
+      }
+    } catch(e) {
+      confirmBtn.disabled = false;
+      confirmBtn.innerHTML = '✅ Confirm';
+      toast('❌ Failed to check records: ' + e.message, 'err');
+      return;
+    }
+    confirmBtn.disabled = false;
+    confirmBtn.innerHTML = '✅ Confirm';
+
+    // Check if this vehicle already had a form filled today
+    try {
+      const vehicleCheck = await apiGet(`/records/vehicle-check?busNo=${encodeURIComponent(vehicleReg)}&date=${dateISO}`);
+      if (vehicleCheck.formFilled) {
+        toast(`✅ Vehicle ${vehicleReg} form already filled. Proceeding to signature.`, 'ok');
+        // Save attendance directly without showing the form
+        openSignatureModal({ mode: 'in', driver: matchedDriver, route, dateISO, timeStr, dateLabel, loc, now: now.toISOString(), formSubmittedBy: vehicleCheck.filledBy, formSubmittedAt: vehicleCheck.filledAt });
+        return;
+      }
+    } catch(e) {
+      // If check fails, proceed normally
+    }
+
+    // Show the form modal — attendance saved only after user completes form
+    showFormModal({ mode: 'in', driver: matchedDriver, route, dateISO, timeStr, dateLabel, loc, now: now.toISOString(), wellbeing: { mood: wbAnswers.q1, focus: wbAnswers.q2 } });
+
+  } else {
+    // Clock-out: no form required, save directly
+    confirmBtn.disabled = true;
+    confirmBtn.innerHTML = '<span class="spinner"></span>Saving...';
+    try {
+      await _doSaveAttendance({ mode: 'out', driver: matchedDriver, dateISO, timeStr, dateLabel, loc, now: now.toISOString() });
+    } finally {
+      confirmBtn.disabled = false;
+      confirmBtn.innerHTML = '✅ Confirm';
+    }
+  }
+}
+
+async function _doSaveAttendance(args) {
+  const { mode, driver, route, dateISO, timeStr, dateLabel, loc, formSubmittedAt = '', formSubmittedBy = '', signatureData = '', signedAt = '' } = args;
+  const now = new Date(args.now);
+
+  if (mode === 'in') {
+    try {
+      await apiPost('/records', {
+        empId: driver.empId,
+        name: driver.name,
+        dateISO, dateLabel,
+        timestamp: now.toISOString(),
+        loginTime: timeStr,
+        busNo: route,
+        location: loc,
+        lat: currentLocation?.lat || '',
+        lng: currentLocation?.lng || '',
+        formSubmittedAt: args.formSubmittedAt || '',
+        formSubmittedBy: args.formSubmittedBy || '',
+        signatureData: args.signatureData || '',
+        signedAt: args.signedAt || ''
+      });
+      stopCam();
+      showSuccess('in', driver.name, driver.empId, route, dateLabel, timeStr, loc);
+      toast('Shift started!', 'ok');
+    } catch(e) {
+      if (e.openId) {
+        toast('⚠️ Already clocked in! Please use Clock Out.', 'err');
+      } else {
+        toast('❌ Failed to save: ' + e.message, 'err');
+      }
+    }
+  } else {
+    // Clock-out
+    try {
+      const allRecs = await apiGet(`/records?empId=${encodeURIComponent(driver.empId)}`);
+      const openRecords = allRecs.filter(r => !r.logoutTime);
+      if (!openRecords.length) { toast('No open shift found. Please clock in first.', 'err'); return; }
+
+      openRecords.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+      const openRec = openRecords[0];
+      const _lm = openRec.loginTime.trim().match(/(\d+):\d+:\d+\s*(AM|PM)/i);
+      let loginHour24 = 0;
+      if (_lm) {
+        loginHour24 = parseInt(_lm[1], 10);
+        if (_lm[2].toUpperCase() === 'PM' && loginHour24 !== 12) loginHour24 += 12;
+        if (_lm[2].toUpperCase() === 'AM' && loginHour24 === 12) loginHour24 = 0;
+      }
+      const isNightShift = (loginHour24 >= 22 || loginHour24 < 6) || (openRec.dateISO !== dateISO);
+
+      await apiPatch(`/records/${openRec.id}`, {
+        logoutTime: timeStr,
+        logoutDate: dateISO,
+        logoutLocation: loc,
+        nightShift: isNightShift
+      });
+
+      stopCam();
+      showSuccess('out', driver.name, driver.empId, openRec.busNo,
+                  dateLabel, timeStr, loc, openRec.loginTime, openRec.dateISO, isNightShift, dateISO);
+      toast('Shift ended!', 'ok');
+    } catch(e) {
+      if (e.openId) {
+        toast('⚠️ Already clocked in! Please use Clock Out.', 'err');
+      } else {
+        toast('❌ Failed to save: ' + e.message, 'err');
+      }
+    }
+  }
+}
+</script>
+</body>
+</html>

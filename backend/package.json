@@ -1,0 +1,20 @@
+{
+  "name": "fleettrack-backend",
+  "version": "3.0.0",
+  "description": "FleetTrack Face Attendance — SQLite locally, PostgreSQL on cloud",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "exceljs": "^4.4.0",
+    "pg": "^8.11.3",
+    "sql.js": "^1.10.3",
+    "uuid": "^9.0.0"
+  }
+}
